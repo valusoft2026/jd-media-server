@@ -1,7 +1,7 @@
 {
   "name": "jd-media-server-app",
   "productName": "JD Media Server",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "JD Media Server app for Mac and Windows: opens your JD server full screen, works with remotes and controllers",
   "main": "app/main.js",
   "license": "GPL-3.0",

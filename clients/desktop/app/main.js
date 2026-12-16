@@ -61,7 +61,8 @@ function createWindow() {
   });
   win.webContents.on('will-navigate', (e, url) => {
     const s = readCfg().server;
-    const known = servers().some((x) => url.startsWith(x.url));
+    // your servers, plus a friend's lobby link on their own server, stay inside the app
+    const known = servers().some((x) => url.startsWith(x.url)) || /^https?:\/\/[^/]+\/(lobby|play|party-play|ejs|api\/party|streamplay|stream)\//.test(url);
     if (!known && !url.startsWith('file:') && /^https?:/.test(url) && !/\/music-callback|accounts\.spotify\.com/.test(url)) { e.preventDefault(); shell.openExternal(url); }
   });
   win.webContents.on('did-fail-load', (e, code, desc, url, isMain) => { if (isMain && !String(url).startsWith('file:')) showSetup(`Couldn’t reach ${readCfg().server || 'the server'} (${desc}). Is it on, and is this computer on the same network?`); });

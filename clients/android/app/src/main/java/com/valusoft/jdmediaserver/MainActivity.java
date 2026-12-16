@@ -107,6 +107,7 @@ public class MainActivity extends Activity {
 
     private boolean known(String u) {
         try { JSONArray l = new JSONArray(prefs.getString("servers", "[]")); for (int i = 0; i < l.length(); i++) if (u.startsWith(l.getJSONObject(i).optString("url", "\u0000"))) return true; } catch (Exception ignored) {}
+        if (u.matches("^https?://[^/]+/(lobby|play|party-play|ejs|api/party|streamplay|stream)/.*")) return true; // a friend's lobby on their server
         String s = prefs.getString("server", ""); return !s.isEmpty() && u.startsWith(s);
     }
     private boolean isTv() { return getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK) || getPackageManager().hasSystemFeature("amazon.hardware.fire_tv"); }

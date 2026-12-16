@@ -294,7 +294,8 @@ let JD_THEMES = [];
       <div class="section-h"><h2>Browse</h2></div>
       <div class="cats"><a class="cat nav" href="#/categories" style="--c:#7C3AED"><b>Categories</b><span>Fighting, racing, shooters…</span></a>
         <a class="cat nav" href="#/systems" style="--c:#DC2626"><b>All systems</b><span>${withGames.length} with games</span></a>
-        <a class="cat nav" href="#/online" style="--c:#4FD1C5"><b>Play online</b><span>Your lobbies</span></a></div>`;
+        <a class="cat nav" href="#/online" style="--c:#4FD1C5"><b>Host a game</b><span>Your lobbies &amp; invite links</span></a>
+        <a class="cat nav" href="#/online/join" style="--c:#F59E0B"><b>Join a friend</b><span>Paste their invite link</span></a></div>`;
     wireBoxes(view, all);
     const first = $('.box'); if (first) first.focus({ preventScroll: true });
   }
@@ -618,17 +619,17 @@ let JD_THEMES = [];
   async function onlinePage(join) {
     setCrumbs([['Play Online', '']]); setGlow('#4FD1C5'); backdrop('');
     const lobbies = await api('/api/party/lobbies');
-    const base = location.origin;
     view.innerHTML = `<div class="section-h"><h2>Your lobbies</h2><span class="muted">Permanent links — bookmark them and share with friends</span></div>
       <div class="list">${lobbies.map((l) => `<div class="li"><span class="state ${l.live ? 'ok' : ''}">${l.live ? `${l.live} IN` : 'IDLE'}</span>
-        <div class="grow"><b>${esc(l.name)}</b><div class="tip"><code>${esc(base + l.url)}</code> · ${l.hasPassword ? 'password locked' : 'anyone with the link'} · up to ${l.maxPlayers} players</div></div>
-        <button class="btn small nav" data-copy="${esc(base + l.url)}">${icon(I.copy)}Copy link</button>
+        <div class="grow"><b>${esc(l.name)}</b><div class="tip"><code>${esc(l.share)}</code> · ${l.hasPassword ? 'password locked' : 'anyone with the link'} · up to ${l.maxPlayers} players</div></div>
+        <button class="btn small nav" data-copy="${esc(l.share)}">${icon(I.copy)}Copy link</button>
         <button class="btn small nav" data-edit="${l.id}">${icon(I.edit)}Edit</button>
         <a class="btn small primary nav" href="${esc(l.url)}">${icon(I.play)}Open</a></div>`).join('')}</div>
       <div class="field"><button class="btn nav" id="newLobby">+ New lobby</button></div>
       <div class="section-h"><h2>Join a friend</h2></div>
-      <div class="panel" style="max-width:640px"><div class="tip">Paste the lobby link a friend sent you.</div>
-        <div class="field"><input class="inp nav" id="joinLink" placeholder="https://…/lobby/name"><button class="btn small primary nav" id="joinGo">Join</button></div></div>
+      <div class="panel" style="max-width:640px"><div class="tip">Paste the lobby link a friend sent you — it can be on their own JD server. You join as a guest; you don't need an account there.</div>
+        <div class="field"><input class="inp nav" id="joinLink" placeholder="https://their-server.com/lobby/name"><button class="btn small primary nav" id="joinGo">Join</button></div>
+        <div id="joinRecent"></div></div>
       <div class="section-h"><h2>How online play works</h2></div>
       <div class="panel tip" style="max-width:780px">You host as Player 1. Friends who join are Players 2, 3 and 4 in the order they arrive (you can move them). Everyone sees your lobby screen.
         When you pick a game it downloads to each player automatically and is removed when they leave. When you press Start, every screen runs the same game in sync — only button presses travel, so it works on ordinary internet.
@@ -636,7 +637,20 @@ let JD_THEMES = [];
     $$('[data-copy]').forEach((b) => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast('Link copied'); } catch { prompt('Copy this link', b.dataset.copy); } });
     $$('[data-edit]').forEach((b) => b.onclick = () => lobbyModal(lobbies.find((l) => l.id === Number(b.dataset.edit))));
     $('#newLobby').onclick = () => lobbyModal(null);
-    $('#joinGo').onclick = () => { const v = $('#joinLink').value.trim(); const m = v.match(/\/lobby\/([\w-]+)/) || v.match(/^([\w-]+)$/); if (m) location.href = `/lobby/${m[1]}`; else toast('That doesn’t look like a lobby link'); };
+    // a friend's lobby may be on their own server: go there (the apps keep it inside the app)
+    const recent = () => { try { return JSON.parse(localStorage.getItem('jd.friendLobbies') || '[]'); } catch { return []; } };
+    const go = (u) => { try { localStorage.setItem('jd.friendLobbies', JSON.stringify([u, ...recent().filter((x) => x !== u)].slice(0, 6))); } catch {} location.href = u; };
+    $('#joinRecent').innerHTML = recent().length ? '<div class="tip" style="margin-top:8px">Recent</div>' + recent().map((u) => `<button class="btn small nav" data-go="${esc(u)}" style="margin:4px 6px 0 0">${esc(u.replace(/^https?:\/\//, ''))}</button>`).join('') : '';
+    $$('[data-go]').forEach((b) => b.onclick = () => go(b.dataset.go));
+    $('#joinGo').onclick = () => {
+      let v = $('#joinLink').value.trim();
+      if (/^[\w-]+$/.test(v)) return go(`${location.origin}/lobby/${v}`);           // just a name: a lobby on this server
+      if (!/^https?:\/\//i.test(v)) v = 'https://' + v;
+      let u; try { u = new URL(v); } catch {}
+      const m = u && u.pathname.match(/^\/lobby\/([\w-]+)/);
+      if (m) go(u.origin + '/lobby/' + m[1]); else toast('That doesn’t look like a lobby link');
+    };
+    if (join) $('#joinLink').scrollIntoView({ block: 'center' });
     (join ? $('#joinLink') : $('[data-copy]'))?.focus();
   }
   function lobbyModal(l) {

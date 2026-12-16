@@ -33,9 +33,19 @@ function ensureDefaultLobby(user) {
 const lobbyBySlug = (slug) => db.prepare('SELECT l.*, u.name AS owner_name FROM lobbies l JOIN users u ON u.id = l.owner_id WHERE l.slug = ?').get(String(slug || ''));
 const publicLobby = (l) => ({ id: l.id, slug: l.slug, name: l.name, hasPassword: !!l.pass, maxPlayers: l.max_players, discord: l.discord || '', url: `/lobby/${l.slug}`, live: rooms.has(l.id) ? rooms.get(l.id).members.size : 0 });
 
+// The server's internet address (learned the first time someone opens JD through it), so invite links
+// copied at home (10.0.0.x) still work for friends outside.
+const PRIVATE = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[|[^.]+$)/i;
+function shareBase(req) {
+  const { getSetting, setSetting } = require('../../core/db');
+  const here = discord.baseOf(req), host = here.replace(/^https?:\/\//, '');
+  if (here && !PRIVATE.test(host) && getSetting('publicUrl', '') !== here) setSetting('publicUrl', here);
+  return getSetting('publicUrl', '') || here;
+}
 r.get('/lobbies', (req, res) => {
   ensureDefaultLobby(req.user);
-  res.json(db.prepare('SELECT * FROM lobbies WHERE owner_id = ? ORDER BY id').all(req.user.id).map(publicLobby));
+  const base = shareBase(req);
+  res.json(db.prepare('SELECT * FROM lobbies WHERE owner_id = ? ORDER BY id').all(req.user.id).map((l) => ({ ...publicLobby(l), share: base + `/lobby/${l.slug}` })));
 });
 r.post('/lobbies', json, (req, res) => {
   const b = req.body || {};
