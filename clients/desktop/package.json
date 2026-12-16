@@ -1,0 +1,48 @@
+{
+  "name": "jd-media-server-app",
+  "productName": "JD Media Server",
+  "version": "1.0.0",
+  "description": "JD Media Server app for Mac and Windows: opens your JD server full screen, works with remotes and controllers",
+  "main": "app/main.js",
+  "license": "GPL-3.0",
+  "author": "JD Media Server",
+  "homepage": "https://github.com/valusoft2026/jd-media-server",
+  "scripts": {
+    "start": "electron .",
+    "dist:mac": "electron-builder --mac dmg --arm64",
+    "dist:win": "electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.valusoft.jdmediaserver",
+    "productName": "JD Media Server",
+    "artifactName": "JD-Media-Server-App-${version}-${arch}.${ext}",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["app/**/*", "package.json"],
+    "mac": {
+      "category": "public.app-category.entertainment",
+      "target": [{ "target": "dmg", "arch": ["arm64"] }],
+      "icon": "build/icon.png",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "notarize": false,
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "JD Media Server looks for your JD server on your home network.",
+        "NSBonjourServices": ["_http._tcp"],
+        "NSMicrophoneUsageDescription": "Voice chat in game lobbies."
+      }
+    },
+    "dmg": { "title": "JD Media Server ${version}" },
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.png",
+      "signtoolOptions": { "sign": "./build/sign.js" }
+    },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "shortcutName": "JD Media Server" }
+  }
+}

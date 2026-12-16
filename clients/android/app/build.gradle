@@ -1,0 +1,25 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.valusoft.jdmediaserver'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.valusoft.jdmediaserver'
+        minSdk 22
+        targetSdk 34
+        versionCode Integer.parseInt(System.getenv('JD_VERSION_CODE') ?: '1')
+        versionName System.getenv('JD_VERSION_NAME') ?: '1.0.0'
+    }
+    signingConfigs {
+        release {
+            def ks = System.getenv('JD_KEYSTORE')
+            if (ks) { storeFile file(ks); storePassword System.getenv('JD_KEYSTORE_PASS'); keyAlias System.getenv('JD_KEY_ALIAS'); keyPassword System.getenv('JD_KEYSTORE_PASS') }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv('JD_KEYSTORE') ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

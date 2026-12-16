@@ -1,0 +1,38 @@
+name: Android / Fire TV app
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: 'App version (e.g. 1.0.0)', required: true, default: '1.0.0' }
+      release: { description: 'Attach to this release tag (e.g. app-v1.0.0), or leave empty', required: false, default: '' }
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+      - name: Signing key (if set up in the repo's secrets; otherwise a test key is used)
+        env: { KS: "${{ secrets.ANDROID_KEYSTORE_B64 }}" }
+        run: if [ -n "$KS" ]; then echo "$KS" | base64 -d > $RUNNER_TEMP/jd.keystore; echo "JD_KEYSTORE=$RUNNER_TEMP/jd.keystore" >> $GITHUB_ENV; fi
+      - name: Build APK
+        working-directory: clients/android
+        env:
+          JD_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          JD_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          JD_VERSION_NAME: ${{ inputs.version }}
+          JD_VERSION_CODE: ${{ github.run_number }}
+        run: gradle assembleRelease --no-daemon
+      - name: Name it
+        run: cp clients/android/app/build/outputs/apk/release/app-release.apk "JD-Media-Server-App-${{ inputs.version }}.apk"
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: "JD-Media-Server-App-*.apk" }
+      - name: Attach to release
+        if: ${{ inputs.release != '' }}
+        env: { GH_TOKEN: ${{ github.token }} }
+        run: |
+          gh release view "${{ inputs.release }}" >/dev/null 2>&1 || gh release create "${{ inputs.release }}" --title "JD Media Server apps ${{ inputs.version }}" --notes "Apps for Mac, Windows and Fire TV / Android."
+          gh release upload "${{ inputs.release }}" JD-Media-Server-App-*.apk --clobber

@@ -1,0 +1,113 @@
+// JD Media Server app (Mac + Windows): opens your JD server full screen, like a TV app.
+// First run finds JD on your home network (or you type its address); the address is remembered.
+const { app, BrowserWindow, ipcMain, shell, Menu, dialog, net: enet } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const http = require('http');
+const https = require('https');
+
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+const CFG = path.join(app.getPath('userData'), 'jd.json');
+const readCfg = () => { try { return JSON.parse(fs.readFileSync(CFG, 'utf8')); } catch { return {}; } };
+const saveCfg = (c) => { fs.mkdirSync(path.dirname(CFG), { recursive: true }); fs.writeFileSync(CFG, JSON.stringify({ ...readCfg(), ...c }, null, 2)); };
+let win = null;
+
+// ---- is there a JD server at this address? ----
+function probe(base, timeout = 1500) {
+  return new Promise((resolve) => {
+    let u; try { u = new URL('/api/core/profiles', base); } catch { return resolve(null); }
+    const lib = u.protocol === 'https:' ? https : http;
+    const req = lib.get(u, { timeout, headers: { 'User-Agent': 'JD-App' } }, (res) => {
+      let b = ''; res.setEncoding('utf8'); res.on('data', (d) => { b += d; if (b.length > 20000) req.destroy(); });
+      res.on('end', () => { try { const j = JSON.parse(b); resolve(Array.isArray(j.users) ? { url: base.replace(/\/+$/, ''), people: j.users.length } : null); } catch { resolve(null); } });
+    });
+    req.on('timeout', () => req.destroy()); req.on('error', () => resolve(null));
+  });
+}
+// ---- look for JD on the home network: every address on this computer's network, port 8484 ----
+async function scan() {
+  const nets = Object.values(os.networkInterfaces()).flat().filter((n) => n && n.family === 'IPv4' && !n.internal && /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(n.address));
+  const found = new Map();
+  for (const n of nets) {
+    const pre = n.address.split('.').slice(0, 3).join('.');
+    const all = [...Array(254).keys()].map((i) => `http://${pre}.${i + 1}:8484`);
+    for (let i = 0; i < all.length; i += 64) {
+      const res = await Promise.all(all.slice(i, i + 64).map((u) => probe(u, 700)));
+      for (const r of res) if (r) found.set(r.url, r);
+    }
+  }
+  return [...found.values()];
+}
+
+function showSetup(msg) {
+  win.loadFile(path.join(__dirname, 'setup.html'), { query: { msg: msg || '', last: readCfg().server || '', v: app.getVersion() } });
+}
+function openServer(url) {
+  win.loadURL(url).catch(() => {});
+}
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1400, height: 860, backgroundColor: '#07090F', title: 'JD Media Server', show: false,
+    autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), partition: 'persist:jd', contextIsolation: true, sandbox: true }
+  });
+  win.once('ready-to-show', () => { win.show(); if (readCfg().fullscreen) win.setFullScreen(true); });
+  win.on('enter-full-screen', () => saveCfg({ fullscreen: true }));
+  win.on('leave-full-screen', () => saveCfg({ fullscreen: false }));
+  // links to other sites (streaming services, help pages) open in the normal browser
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\/([\w-]+\.)*(apple\.com|spotify\.com)\//.test(url)) return { action: 'allow' };   // Apple Music / Spotify sign-in pop-ups stay in the app
+    if (/^https?:/.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, url) => {
+    const s = readCfg().server;
+    if (s && !url.startsWith(s) && !url.startsWith('file:') && /^https?:/.test(url) && !/\/music-callback|accounts\.spotify\.com/.test(url)) { e.preventDefault(); shell.openExternal(url); }
+  });
+  win.webContents.on('did-fail-load', (e, code, desc, url, isMain) => { if (isMain && !String(url).startsWith('file:')) showSetup(`Couldn’t reach ${readCfg().server || 'the server'} (${desc}). Is it on, and is this computer on the same network?`); });
+  win.webContents.on('before-input-event', (e, i) => {
+    if (i.type !== 'keyDown') return;
+    if (i.key === 'F11' || (i.key === 'f' && i.meta && i.control)) { win.setFullScreen(!win.isFullScreen()); e.preventDefault(); }
+    if (i.key.toLowerCase() === 's' && i.shift && (i.control || i.meta)) { showSetup(); e.preventDefault(); }
+  });
+  const s = readCfg().server;
+  if (s) openServer(s); else showSetup();
+  // developer check: JD_TEST_SHOT=/path.png saves a picture of the window after it loads
+  if (process.env.JD_TEST_SHOT) win.webContents.on('did-finish-load', () => setTimeout(async () => { fs.writeFileSync(process.env.JD_TEST_SHOT, (await win.capturePage()).toPNG()); }, Number(process.env.JD_TEST_WAIT || 4000)));
+}
+
+ipcMain.handle('jd:scan', () => scan());
+ipcMain.handle('jd:probe', (e, url) => probe(/^https?:\/\//.test(url) ? url : `http://${url}${/:\d+$/.test(url) ? '' : ':8484'}`, 4000));
+ipcMain.handle('jd:use', (e, url) => { saveCfg({ server: url }); openServer(url); return true; });
+ipcMain.handle('jd:setup', () => showSetup());
+ipcMain.handle('jd:openWeb', (e, url) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); });
+
+// ---- updates: the newest app on GitHub Releases ----
+async function checkUpdate() {
+  try {
+    const r = await enet.fetch('https://api.github.com/repos/valusoft2026/jd-media-server/releases?per_page=10', { headers: { 'User-Agent': 'JD-App' } });
+    if (!r.ok) return;
+    const want = process.platform === 'darwin' ? /JD-Media-Server-App-([\d.]+)-arm64\.dmg$/ : /JD-Media-Server-App-([\d.]+)-x64\.exe$/;
+    const cmp = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 4; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
+    let best = null;
+    for (const rel of await r.json()) for (const a of rel.assets || []) { const m = want.exec(a.name); if (m && (!best || cmp(m[1], best.v) > 0)) best = { v: m[1], url: a.browser_download_url }; }
+    if (best && cmp(best.v, app.getVersion()) > 0) {
+      const { response } = await dialog.showMessageBox(win, { type: 'info', buttons: ['Download', 'Later'], defaultId: 0, message: `JD Media Server app ${best.v} is available`, detail: `You have ${app.getVersion()}.` });
+      if (response === 0) shell.openExternal(best.url);
+    }
+  } catch {}
+}
+
+app.whenReady().then(() => {
+  const isMac = process.platform === 'darwin';
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    ...(isMac ? [{ role: 'appMenu' }] : []),
+    { label: 'JD', submenu: [{ label: 'Change server…', accelerator: 'CmdOrCtrl+Shift+S', click: () => showSetup() }, { label: 'Home', accelerator: 'CmdOrCtrl+H', click: () => { const s = readCfg().server; if (s) openServer(s); } }, { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'reload' }, ...(isMac ? [] : [{ role: 'quit' }])] },
+    { role: 'editMenu' }
+  ]));
+  createWindow();
+  setTimeout(checkUpdate, 8000);
+  app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
+});
+app.on('window-all-closed', () => app.quit());

@@ -6,7 +6,7 @@ Runs in Docker on your server, plays in any browser, works with no internet. See
 ## Install (Linux server with Docker)
 
 ```sh
-cd ~/Downloads && unzip -o JD-Media-Center-0.12.0-build20261215-16-CLEAN-INSTALL.zip -d jd-media-center && cd jd-media-center && sudo sh install.sh /path/to/games
+git clone https://github.com/valusoft2026/jd-media-server.git && cd jd-media-server && sudo sh install.sh /path/to/games
 ```
 
 `/path/to/games` becomes the **master games folder**. Open `http://<server-ip>:8484` and sign in as **admin / admin** (you'll be asked to change it).
@@ -15,10 +15,24 @@ The first build needs internet (downloads Node and the emulator cores). After th
 ## Update
 
 ```sh
-cd ~/Downloads && unzip -o JD-Media-Center-<ver>-build<date>-UPDATE-CODE-ONLY.zip -d jd-media-center && cd jd-media-center && sudo docker compose up -d --build
+cd jd-media-server && git pull && sudo docker compose up -d --build
 ```
 
+Or download a release zip from [Releases](https://github.com/valusoft2026/jd-media-server/releases) and unzip it over your install folder, then `sudo docker compose up -d --build`.
 Your `.env`, database (`data/`) and everything in the games folder are never touched by updates.
+
+## Apps
+
+Every app connects to your JD server (it finds it on your home network, or you type its address) and opens it full screen. Download them from [Releases](https://github.com/valusoft2026/jd-media-server/releases):
+
+| Device | File |
+|---|---|
+| Mac (Apple Silicon) | `JD-Media-Server-App-<ver>-arm64.dmg` — signed and notarized |
+| Windows | `JD-Media-Server-App-<ver>-x64.exe` — signed installer |
+| Fire TV / Android TV / Android | `JD-Media-Server-App-<ver>.apk` — sideload (Fire TV: Downloader app) |
+| Anything with a browser | just open `http://<server-ip>:8484` |
+
+Building them yourself: see `clients/README.md`.
 
 **Once, after updating to 0.3.0** (installs the Pi-image helper and gives JD your graphics card for video conversion):
 

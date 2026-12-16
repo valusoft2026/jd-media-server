@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JD Media Server</title>
+<style>
+  html, body { margin: 0; height: 100%; background: radial-gradient(120% 90% at 50% 0%, #17213a, #07090F 70%); color: #EEF1F6; font-family: Inter, "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 8vh 24px; }
+  .logo { width: 64px; height: 64px; border-radius: 18px; background: linear-gradient(135deg, #4FD1C5, #6C5CE7); display: grid; place-items: center; font: 800 24px system-ui; color: #07090F; }
+  h1 { font-size: 34px; margin: 18px 0 6px; } p { color: #A3ACBB; line-height: 1.5; }
+  .msg { background: #3a1d24; color: #ffb4b4; padding: 12px 14px; border-radius: 12px; margin: 14px 0; }
+  .msg:empty { display: none; }
+  .list { display: flex; flex-direction: column; gap: 10px; margin: 18px 0; }
+  button, input { font: inherit; }
+  .srv { display: flex; justify-content: space-between; align-items: center; padding: 16px 18px; border-radius: 14px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); color: inherit; cursor: pointer; text-align: left; }
+  .srv:focus, .srv:hover, button:focus, input:focus { outline: 3px solid #4FD1C5; outline-offset: 2px; }
+  .srv b { font-size: 17px; } .srv span { color: #A3ACBB; font-size: 13px; }
+  .row { display: flex; gap: 10px; margin-top: 10px; }
+  input { flex: 1; padding: 14px 16px; border-radius: 12px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.3); color: #fff; font-size: 16px; }
+  .btn { padding: 14px 20px; border-radius: 12px; border: 0; background: #4FD1C5; color: #07090F; font-weight: 700; cursor: pointer; }
+  .btn.ghost { background: rgba(255,255,255,.1); color: #fff; }
+  .tip { color: #6B7484; font-size: 13px; margin-top: 24px; }
+</style></head>
+<body><main>
+  <div class="logo">JD</div>
+  <h1>Connect to your JD server</h1>
+  <p>Looking for JD on your home network… Pick it below, or type its address.</p>
+  <div class="msg" id="msg"></div>
+  <div class="list" id="list"><div class="tip">Searching…</div></div>
+  <div class="row"><input id="addr" placeholder="Address — like 10.0.0.105 or https://media.example.com" autocomplete="off"><button class="btn" id="go">Connect</button></div>
+  <div class="row"><button class="btn ghost" id="again">Search again</button></div>
+  <p class="tip">Away from home? Use your server’s web address (https://…). <span id="ver"></span></p>
+</main>
+<script>
+  const q = new URLSearchParams(location.search);
+  const $ = (s) => document.querySelector(s);
+  const parse = (x) => (typeof x === 'string' ? JSON.parse(x) : x);
+  $('#msg').textContent = q.get('msg') || '';
+  if (q.get('last')) $('#addr').value = q.get('last');
+  if (q.get('v')) $('#ver').textContent = 'App ' + q.get('v');
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  async function search() {
+    $('#list').innerHTML = '<div class="tip">Searching your network…</div>';
+    let found = [];
+    try { found = parse(await Promise.resolve(JDSetup.scan())) || []; } catch {}
+    $('#list').innerHTML = found.length ? found.map((f) => `<button class="srv" data-u="${esc(f.url)}"><b>JD Media Server</b><span>${esc(f.url.replace(/^https?:\/\//, ''))} · ${f.people} ${f.people === 1 ? 'person' : 'people'}</span></button>`).join('') : '<div class="tip">Didn’t find one automatically — type the address below.</div>';
+    document.querySelectorAll('[data-u]').forEach((b) => b.onclick = () => JDSetup.use(b.dataset.u));
+    (document.querySelector('[data-u]') || $('#addr')).focus();
+  }
+  $('#go').onclick = async () => {
+    const v = $('#addr').value.trim(); if (!v) return;
+    $('#msg').textContent = 'Checking…';
+    const r = parse(await Promise.resolve(JDSetup.probe(v)));
+    if (r && r.url) { $('#msg').textContent = ''; JDSetup.use(r.url); } else $('#msg').textContent = 'No JD server answered at that address.';
+  };
+  $('#addr').onkeydown = (e) => { if (e.key === 'Enter') $('#go').click(); };
+  $('#again').onclick = search;
+  // arrow keys / remote between the choices
+  addEventListener('keydown', (e) => {
+    if (!['ArrowUp', 'ArrowDown'].includes(e.key)) return;
+    const f = [...document.querySelectorAll('button, input')]; const i = f.indexOf(document.activeElement);
+    const n = f[Math.max(0, Math.min(f.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]; if (n) { n.focus(); e.preventDefault(); }
+  });
+  search();
+</script></body></html>

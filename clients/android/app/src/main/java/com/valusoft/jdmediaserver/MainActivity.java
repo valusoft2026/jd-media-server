@@ -1,0 +1,216 @@
+package com.valusoft.jdmediaserver;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.net.wifi.WifiManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * JD Media Server for Fire TV / Android TV / Android: opens your JD server full screen.
+ * First run looks for JD on the home network (or you type its address); it's remembered.
+ * The remote's D-pad, OK, Back, Play/Pause and a game controller all work in JD.
+ * Streaming services (Netflix etc.) open in their own TV app.
+ */
+public class MainActivity extends Activity {
+    private WebView web;
+    private FrameLayout root;
+    private View fullView;
+    private WebChromeClient.CustomViewCallback fullCb;
+    private SharedPreferences prefs;
+    private long lastBack = 0;
+    private WebChromeClient chrome;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        prefs = getSharedPreferences("jd", MODE_PRIVATE);
+        root = new FrameLayout(this);
+        web = new WebView(this);
+        root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
+        immersive();
+
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        s.setLoadWithOverviewMode(true);
+        s.setUseWideViewPort(true);
+        s.setUserAgentString(s.getUserAgentString() + " JDApp/" + version() + (isTv() ? " JDTV" : ""));
+        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+
+        web.addJavascriptInterface(new Native(), "JDNative");
+        web.addJavascriptInterface(new Setup(), "JDSetup");
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                String u = r.getUrl().toString(), srv = prefs.getString("server", "");
+                if (u.startsWith("file:") || (!srv.isEmpty() && u.startsWith(srv))) return false;
+                if (u.contains("accounts.spotify.com") || u.contains("/music-callback")) return false;
+                openExternal(u);
+                return true;
+            }
+            @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+                if (r.isForMainFrame() && !r.getUrl().toString().startsWith("file:"))
+                    setup("Couldn’t reach " + prefs.getString("server", "the server") + ". Is it on, and is this device on the same network?");
+            }
+        });
+        web.setWebChromeClient(chrome = new WebChromeClient() {
+            @Override public void onShowCustomView(View v, CustomViewCallback cb) {   // video / game full screen
+                fullView = v; fullCb = cb; root.addView(v, new FrameLayout.LayoutParams(-1, -1)); web.setVisibility(View.GONE); immersive();
+            }
+            @Override public void onHideCustomView() {
+                if (fullView == null) return;
+                root.removeView(fullView); fullView = null; web.setVisibility(View.VISIBLE); if (fullCb != null) fullCb.onCustomViewHidden(); fullCb = null;
+            }
+        });
+        String srv = prefs.getString("server", "");
+        if (srv.isEmpty()) setup(""); else web.loadUrl(srv);
+    }
+
+    private boolean isTv() { return getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK) || getPackageManager().hasSystemFeature("amazon.hardware.fire_tv"); }
+    private String version() { try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "1"; } }
+    private void immersive() {
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+    @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) immersive(); }
+
+    private void setup(String msg) {
+        runOnUiThread(() -> web.loadUrl("file:///android_asset/setup.html?msg=" + Uri.encode(msg) + "&last=" + Uri.encode(prefs.getString("server", "")) + "&v=" + Uri.encode(version())));
+    }
+    private void openExternal(String url) {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (ActivityNotFoundException ignored) {}
+    }
+
+    // ---- remote control ----
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        int k = e.getKeyCode();
+        if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B) {
+            if (e.getAction() != KeyEvent.ACTION_UP) return true;
+            if (fullView != null) { chrome.onHideCustomView(); return true; }
+            if (web.getUrl() != null && web.getUrl().startsWith("file:")) {
+                if (!prefs.getString("server", "").isEmpty()) web.loadUrl(prefs.getString("server", "")); else finish();
+                return true;
+            }
+            // JD handles Back itself (closes menus, goes up a level); on the home screen, Back twice leaves the app
+            web.evaluateJavascript("(function(){var h=location.hash||'#/';document.dispatchEvent(new CustomEvent('nav:back'));return h;})()", (h) -> {
+                boolean home = h == null || h.equals("\"#/\"") || h.equals("\"\"") || h.equals("\"#\"");
+                long now = System.currentTimeMillis();
+                if (home) { if (now - lastBack < 1500) finish(); lastBack = now; }
+            });
+            return true;
+        }
+        if (k == KeyEvent.KEYCODE_MENU && e.getAction() == KeyEvent.ACTION_UP && e.isLongPress()) { setup(""); return true; }
+        return super.dispatchKeyEvent(e);
+    }
+    @Override public boolean onKeyLongPress(int k, KeyEvent e) { if (k == KeyEvent.KEYCODE_MENU) { setup(""); return true; } return super.onKeyLongPress(k, e); }
+
+    // ---- what the JD web app can ask of this app ----
+    class Native {
+        @JavascriptInterface public String platform() { return isTv() ? "firetv" : "android"; }
+        /** Open a streaming service's own app (e.g. Netflix on Fire TV); falls back to the web address. */
+        @JavascriptInterface public void openApp(String pkg, String url) {
+            runOnUiThread(() -> {
+                PackageManager pm = getPackageManager();
+                Intent i = null;
+                if (pkg != null && !pkg.isEmpty()) {
+                    if (Build.VERSION.SDK_INT >= 21) i = pm.getLeanbackLaunchIntentForPackage(pkg);
+                    if (i == null) i = pm.getLaunchIntentForPackage(pkg);
+                }
+                if (i != null) { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); }
+                else if (url != null && !url.isEmpty()) openExternal(url);
+            });
+        }
+        @JavascriptInterface public void openWeb(String url) { if (url != null && url.matches("^https?://.*")) openExternal(url); }
+        @JavascriptInterface public void openWeb(String url, String opts) { openWeb(url); }
+        @JavascriptInterface public void changeServer() { setup(""); }
+    }
+
+    // ---- setup screen: find JD on the network, or check a typed address ----
+    class Setup {
+        @JavascriptInterface public String scan() {
+            JSONArray out = new JSONArray();
+            try {
+                List<String> bases = new ArrayList<>();
+                for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                    if (!n.isUp() || n.isLoopback()) continue;
+                    for (InetAddress a : Collections.list(n.getInetAddresses())) {
+                        if (!(a instanceof Inet4Address) || !a.isSiteLocalAddress()) continue;
+                        String ip = a.getHostAddress(); String pre = ip.substring(0, ip.lastIndexOf('.'));
+                        if (!bases.contains(pre)) bases.add(pre);
+                    }
+                }
+                ExecutorService pool = Executors.newFixedThreadPool(48);
+                List<Future<JSONObject>> jobs = new ArrayList<>();
+                for (String pre : bases) for (int i = 1; i < 255; i++) { final String u = "http://" + pre + "." + i + ":8484"; jobs.add(pool.submit(() -> check(u, 700))); }
+                for (Future<JSONObject> f : jobs) { try { JSONObject r = f.get(4, TimeUnit.SECONDS); if (r != null) out.put(r); } catch (Exception ignored) {} }
+                pool.shutdownNow();
+            } catch (Exception ignored) {}
+            return out.toString();
+        }
+        @JavascriptInterface public String probe(String addr) {
+            String u = addr.trim();
+            if (!u.matches("^https?://.*")) u = "http://" + u + (u.matches(".*:\\d+$") ? "" : ":8484");
+            JSONObject r = check(u, 4000);
+            return r == null ? "null" : r.toString();
+        }
+        @JavascriptInterface public void use(String url) {
+            prefs.edit().putString("server", url.replaceAll("/+$", "")).apply();
+            runOnUiThread(() -> web.loadUrl(prefs.getString("server", "")));
+        }
+    }
+    private JSONObject check(String base, int timeout) {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(base.replaceAll("/+$", "") + "/api/core/profiles").openConnection();
+            c.setConnectTimeout(timeout); c.setReadTimeout(timeout); c.setRequestProperty("User-Agent", "JD-App");
+            if (c.getResponseCode() != 200) return null;
+            InputStream in = c.getInputStream(); ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] buf = new byte[4096]; int n;
+            while ((n = in.read(buf)) > 0 && bo.size() < 20000) bo.write(buf, 0, n);
+            JSONObject j = new JSONObject(bo.toString("UTF-8"));
+            JSONArray users = j.optJSONArray("users");
+            if (users == null) return null;
+            return new JSONObject().put("url", base.replaceAll("/+$", "")).put("people", users.length());
+        } catch (Exception e) { return null; }
+    }
+
+    @Override protected void onResume() { super.onResume(); web.onResume(); immersive(); }
+    @Override protected void onPause() { web.onPause(); super.onPause(); }
+}
