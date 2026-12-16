@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>JD · Connecting Spotify</title>
+<style>body{margin:0;height:100vh;display:grid;place-items:center;background:#0b0d14;color:#e7ecf5;font:16px system-ui,sans-serif;text-align:center}a{color:#1DB954}</style></head>
+<body><div id="m">Connecting Spotify…</div>
+<script>
+// Spotify sends you back here after sign-in; trade the one-time code for this device's tokens (PKCE — no secret on the server)
+(async () => {
+  const m = document.getElementById('m');
+  const q = new URLSearchParams(location.search);
+  const p = JSON.parse(localStorage.getItem('jd.spotify.pkce') || 'null');
+  if (q.get('error') || !q.get('code') || !p) { m.innerHTML = 'Spotify wasn’t connected' + (q.get('error') ? ` (${q.get('error').replace(/[<>&]/g, '')})` : '') + '. <a href="/#/music/spotify">Back to JD</a>'; return; }
+  try {
+    const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: p.redirect, client_id: p.clientId, code_verifier: p.v }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error_description || j.error || r.status);
+    localStorage.setItem('jd.spotify', JSON.stringify({ access: j.access_token, refresh: j.refresh_token, exp: Date.now() + j.expires_in * 1000 }));
+    localStorage.removeItem('jd.spotify.pkce');
+    location.replace('/#/music/spotify');
+  } catch (e) { m.innerHTML = 'Spotify sign-in failed: ' + String(e.message).replace(/[<>&]/g, '') + '. <a href="/#/music/spotify">Back to JD</a>'; }
+})();
+</script></body></html>

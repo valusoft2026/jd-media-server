@@ -1,0 +1,14 @@
+node_modules/
+ejs/
+data/
+media/
+games/
+.env
+docker-compose.override.yml
+streaming/.env
+streaming/pcsx2-config/
+clients/*/node_modules/
+clients/*/dist/
+clients/android/app/build/
+clients/android/.gradle/
+*.log

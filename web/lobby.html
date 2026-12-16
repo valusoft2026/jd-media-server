@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lobby — JD Media Server</title>
+<link rel="icon" href="/img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/lobby.css">
+</head>
+<body>
+<div class="backdrop" id="backdrop"><i></i><i></i></div>
+<header class="top">
+  <a class="brand" href="/" id="homeLink"><span class="logo">JD</span><span>ONLINE</span></a>
+  <div class="crumbs"><span>›</span><b id="lobbyName">Lobby</b></div>
+  <span class="sp" style="flex:1"></span>
+  <span class="net" id="net"></span>
+  <a class="iconbtn" id="discordBtn" target="_blank" rel="noopener" hidden>Discord</a>
+  <button class="iconbtn" id="voiceBtn" hidden title="Talk with everyone in the lobby">Join voice</button>
+  <button class="iconbtn" id="copyLink" hidden>Copy invite link</button>
+</header>
+
+<!-- join -->
+<section id="join" class="join" hidden>
+  <form id="joinForm" class="panel">
+    <h1 id="joinTitle">Join the lobby</h1>
+    <p class="tip" id="joinSub"></p>
+    <label class="tip" for="jName">Your name</label><input id="jName" class="inp" maxlength="24" autocomplete="nickname" required>
+    <div id="jPassRow"><label class="tip" for="jPass">Lobby password</label><input id="jPass" class="inp" type="password" autocomplete="off"></div>
+    <label class="switch agree"><input type="checkbox" id="jAgree" required><span>I own the games played here, or have permission to play them. Games are downloaded temporarily and removed when I leave.</span></label>
+    <div class="err" id="jErr" role="alert"></div>
+    <button class="btn primary" type="submit">Join</button>
+  </form>
+</section>
+
+<!-- lobby -->
+<main id="lobby" class="lobby" hidden>
+  <section class="stage">
+    <div id="lanPanel" class="panel lanpanel" hidden></div>
+    <div id="pick" hidden></div>
+    <div id="picker"></div>
+  </section>
+  <aside class="side">
+    <div class="panel" id="votesPanel" hidden><h3>Game votes</h3><div id="votes"></div></div>
+    <div class="panel"><h3>Players</h3><div id="players"></div><div id="hostTools"></div></div>
+    <div class="panel chatp"><h3>Chat</h3><div id="chat" class="chat"></div>
+      <form id="chatForm" class="field"><input id="chatIn" class="inp" maxlength="300" placeholder="Say something…" autocomplete="off"><button class="btn small">Send</button></form></div>
+  </aside>
+</main>
+
+<!-- in game -->
+<div id="gameLayer" class="gamelayer" hidden>
+  <iframe id="gameFrame" title="Game" allow="gamepad; fullscreen; autoplay"></iframe>
+  <canvas id="streamView" width="960" height="720" hidden></canvas>
+  <div class="streamwait" id="streamWait" hidden>Starting the game on the server…<small>Click or press a button for sound</small></div>
+  <div class="ghud" id="ghud">
+    <button class="btn small" id="leaveGame">Leave</button>
+    <div class="gwho" id="gwho"></div>
+    <button class="btn small accent" id="coinBtn" hidden>Insert coin</button>
+    <button class="btn small" id="cheatBtn" hidden>Cheats</button>
+    <button class="btn small" id="micBtn" hidden>Mic on</button>
+    <button class="btn small" id="statBtn" hidden>Stats</button>
+    <button class="btn small" id="netBtn" title="Frame rate and connection on your screen">📶</button>
+    <button class="btn small" id="fsBtn">Full screen</button>
+  </div>
+  <div class="sstats" id="sstats" hidden></div>
+  <div class="netov" id="netov" hidden></div>
+  <div class="gchat" id="gchat"></div>
+  <div class="cheatpanel panel" id="cheatPanel" hidden>
+    <div class="cph"><h3>Cheats</h3><span class="tip" id="cheatSrc"></span><button class="btn small" id="cheatClose">Done</button></div>
+    <input class="inp" id="cheatQ" placeholder="Search cheats" autocomplete="off">
+    <div class="cheatlist" id="cheatList"></div>
+    <details class="tip"><summary>Add your own code</summary>
+      <form id="cheatAdd" class="field"><input class="inp" id="caDesc" placeholder="Name, like Infinite lives" maxlength="120"><input class="inp" id="caCode" placeholder="Game Genie / Action Replay code" maxlength="400"><button class="btn small">Add</button></form></details>
+  </div>
+</div>
+<div id="voiceAudio" hidden></div>
+
+<div class="toasts" id="toasts"></div>
+<script src="/js/nav.js"></script>
+<script src="/js/srvview.js"></script>
+<script src="/js/lobby.js"></script>
+</body>
+</html>

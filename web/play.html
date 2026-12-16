@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JD Arcade</title>
+<link rel="stylesheet" href="/css/play.css">
+</head>
+<body>
+<div id="stage"><div id="game"></div></div>
+<div id="splash" class="splash">
+  <div class="sp-bg" id="spBg"></div>
+  <div class="sp-card">
+    <img id="spArt" alt="">
+    <div class="sp-info"><span id="spSys"></span><b id="spTitle"></b><em id="spMeta"></em>
+      <div class="sp-bar"><i></i></div><small id="spMsg">Loading…</small></div>
+  </div>
+</div>
+
+<div id="hud" class="hud">
+  <a id="exit" class="hud-btn" href="/" aria-label="Save and quit">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>Save &amp; quit</span>
+  </a>
+  <div class="hud-title"><b id="t"></b><span id="s"></span></div>
+  <div id="pads" class="pads"></div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="quit" class="quit" hidden>
+  <div class="quit-card"><div class="spinner"></div><b>Saving…</b><span>Your game will resume right here on any TV.</span></div>
+</div>
+
+<script>window.JD = /*JD_CONFIG*/null;</script>
+<script src="/js/glfix.js"></script>
+<script src="/js/audio-unlock.js"></script>
+<script src="/js/play.js"></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+services:
+  jd-hub:
+    build: .
+    image: jd-media-center:latest
+    container_name: jd-media-center
+    restart: unless-stopped
+    shm_size: "1gb"                         # room for the server's own game browser (streamed play)
+    ports:
+      - "${JD_PORT:-8484}:8484"
+      - "${JD_PORT:-8484}:8484/udp"         # lets the JD apps find this server on the home network
+      - "8485-8489:8485-8489/udp"           # LAN-party relay (forward these UDP ports on your router for players outside the house)
+    env_file: .env
+    volumes:
+      - ./data:/data                          # database + login secret
+      - ${GAMES_FOLDER:-./games}:/games       # master games folder (system folders + _JD art/saves)
+      - ${MEDIA_FOLDER:-./media}:/jdmedia     # where videos/photos go when you choose "copy"
+      # Folders the in-app folder browser can see, at the same paths as on the server,
+      # so links JD makes work on the server too. rslave = drives/images mounted later show up.
+      - /media:/media:rslave
+      - /mnt:/mnt:rslave
+      - /home:/home
+      - /:/host:ro,rslave                     # every drive on the server, read-only, for the folder pickers

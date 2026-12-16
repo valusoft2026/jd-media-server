@@ -1,0 +1,42 @@
+# JD Media Server — streamed consoles (Stage 0: PlayStation 2)
+# A separate Docker project. It does not change JD's own docker-compose.yml.
+# Nothing here is published to the internet: no "ports:" — JD reaches it on JD's own Docker network.
+name: jd-streaming
+services:
+  jd-pcsx2:
+    image: lscr.io/linuxserver/pcsx2:latest
+    container_name: jd-pcsx2
+    restart: unless-stopped
+    shm_size: "1gb"
+    security_opt:
+      - seccomp:unconfined          # linuxserver desktop images need this to create their display runtime folder
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/New_York
+      # RomM's open-source broker for PCSX2 (launch / stop / save over a private HTTP API)
+      - DOCKER_MODS=ghcr.io/loneangelfayt/pcsx2-romm-integration-mod:latest
+      - BROKER_SECRET=${BROKER_SECRET}
+      - ROM_ROOT=/games
+      - STREAM_GATE=token            # the stream only opens with the one-time token JD gets at launch
+      - CUSTOM_USER=jd
+      - PASSWORD=${STREAM_PASSWORD}
+      - SUBFOLDER=/stream/ps2/        # served inside JD at https://<jd>/stream/ps2/
+      - DRINODE=${DRINODE}            # draw on the Radeon VII
+      - DRI_NODE=${DRINODE}           # and encode the stream on it (VA-API)
+      - SELKIES_ENCODER=h264enc
+      - SELKIES_USE_CPU=false|locked  # never fall back to the processor silently
+      - HARDEN_DESKTOP=true           # no file transfers, no terminal, no app menu for players
+      - SELKIES_ENABLE_CLIPBOARD=false
+    devices:
+      - /dev/dri:/dev/dri             # shared, not exclusive: JD and other emulators use the same card
+    volumes:
+      - ./pcsx2-config:/config
+      - ${JD_DATA}/streaming/ps2-inis:/config/.config/PCSX2/inis   # JD's PS2 BIOS picker writes PCSX2.ini here
+      - ${GAMES_HOST}:/games:ro        # same games JD sees, read-only
+    networks: [jd]
+
+networks:
+  jd:
+    external: true
+    name: ${JD_NETWORK}
