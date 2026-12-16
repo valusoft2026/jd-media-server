@@ -57,7 +57,7 @@
 4. 0.4.x Music jukebox · 0.5.x Photos · 0.6.x Watch (streaming search, watchlist, trailers)
 5. 0.7.x Watch Party · Fire TV APK · Apple TV app
 
-## Server play (0.12.0)
+## Server play (0.12.1)
 - `server/src/modules/party/srv.js` launches headless Chromium (puppeteer-core, `CHROMIUM_PATH`) and opens `/srvplay?t=<token>` (localhost only, no proxy header).
 - `web/js/srvhost.js` runs EmulatorJS there, encodes each emulator frame with WebCodecs (H.264 baseline, VP8 fallback) in two sizes (960×720 5 Mb/s, 640×480 1.5 Mb/s; only sizes someone watches are encoded), taps audio as 16-bit PCM, and talks to the hub over `/ws/srvhost`.
 - The hub relays binary frames to lobby members over their lobby WebSocket (`[kind][tier][key][..][ts f64] + data`); a viewer that backs up (>1.5 MB queued) skips to the next keyframe and drops to the small size.

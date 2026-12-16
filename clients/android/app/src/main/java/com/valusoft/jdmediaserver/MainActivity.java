@@ -81,8 +81,8 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Setup(), "JDSetup");
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                String u = r.getUrl().toString(), srv = prefs.getString("server", "");
-                if (u.startsWith("file:") || (!srv.isEmpty() && u.startsWith(srv))) return false;
+                String u = r.getUrl().toString();
+                if (u.startsWith("file:") || known(u)) return false;
                 if (u.contains("accounts.spotify.com") || u.contains("/music-callback")) return false;
                 openExternal(u);
                 return true;
@@ -105,6 +105,10 @@ public class MainActivity extends Activity {
         if (srv.isEmpty()) setup(""); else web.loadUrl(srv);
     }
 
+    private boolean known(String u) {
+        try { JSONArray l = new JSONArray(prefs.getString("servers", "[]")); for (int i = 0; i < l.length(); i++) if (u.startsWith(l.getJSONObject(i).optString("url", "\u0000"))) return true; } catch (Exception ignored) {}
+        String s = prefs.getString("server", ""); return !s.isEmpty() && u.startsWith(s);
+    }
     private boolean isTv() { return getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK) || getPackageManager().hasSystemFeature("amazon.hardware.fire_tv"); }
     private String version() { try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "1"; } }
     private void immersive() {
@@ -192,9 +196,23 @@ public class MainActivity extends Activity {
             JSONObject r = check(u, 4000);
             return r == null ? "null" : r.toString();
         }
-        @JavascriptInterface public void use(String url) {
-            prefs.edit().putString("server", url.replaceAll("/+$", "")).apply();
-            runOnUiThread(() -> web.loadUrl(prefs.getString("server", "")));
+        @JavascriptInterface public void use(String url) { use(url, ""); }
+        /** Remember this server (yours, or one you were invited to) and open it — or the lobby link you pasted. */
+        @JavascriptInterface public void use(String url, String open) {
+            String u = url.replaceAll("/+$", "");
+            try {
+                JSONArray old = new JSONArray(prefs.getString("servers", "[]")), list = new JSONArray();
+                list.put(new JSONObject().put("url", u));
+                for (int i = 0; i < old.length() && list.length() < 12; i++) if (!old.getJSONObject(i).optString("url").equals(u)) list.put(old.getJSONObject(i));
+                prefs.edit().putString("server", u).putString("servers", list.toString()).apply();
+            } catch (Exception ignored) {}
+            final String target = open != null && open.startsWith(u) ? open : u;
+            runOnUiThread(() -> web.loadUrl(target));
+        }
+        @JavascriptInterface public String saved() { return prefs.getString("servers", "[]"); }
+        @JavascriptInterface public String forget(String url) {
+            try { JSONArray old = new JSONArray(prefs.getString("servers", "[]")), list = new JSONArray(); for (int i = 0; i < old.length(); i++) if (!old.getJSONObject(i).optString("url").equals(url)) list.put(old.getJSONObject(i)); prefs.edit().putString("servers", list.toString()).apply(); } catch (Exception ignored) {}
+            return prefs.getString("servers", "[]");
         }
     }
     private JSONObject check(String base, int timeout) {

@@ -10,7 +10,8 @@
   "scripts": {
     "start": "electron .",
     "dist:mac": "electron-builder --mac dmg --arm64",
-    "dist:win": "electron-builder --win nsis --x64"
+    "dist:win": "electron-builder --win nsis --x64",
+    "dist:mac-intel": "electron-builder --mac dmg --x64"
   },
   "devDependencies": {
     "electron": "45.7.0",

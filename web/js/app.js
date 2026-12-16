@@ -693,9 +693,21 @@ let JD_THEMES = [];
         <li>Plug in the remote's USB receiver (or Flirc), then come back to this page and use <b>Test your remote</b>.</li></ol>
         <div class="tip">Orange Pi: install Armbian, then follow its "Chromium hardware video" guide before the same kiosk step.</div></div>
 
+      ${window.JDNative?.tv ? `<div class="panel"><h3>This app</h3><div class="tip">For a Mac mini, old Mac or mini PC used as a TV box.</div>
+        <label class="switch" style="margin-top:10px"><input type="checkbox" class="nav" id="tvFull">Always full screen</label>
+        <label class="switch"><input type="checkbox" class="nav" id="tvBoot">Open JD when this computer starts</label>
+        <div class="tip" style="margin-top:6px">Leave full screen any time with F11 (Windows) or Ctrl+Cmd+F (Mac). Switch servers or join someone else's game from the JD menu → Servers &amp; invites (Ctrl/Cmd+Shift+S).</div></div>` : ''}
+      <div class="panel"><h3>Make a Mac or PC a JD box</h3><ol class="steps">
+        <li>Install the <b>JD Media Server app</b> for Mac or Windows (from the JD releases page) and connect it to this server.</li>
+        <li>In the app: JD menu → tick <b>Always full screen</b> and <b>Open when this computer starts</b> (or use the switches on this page inside the app).</li>
+        <li><b>Mac:</b> System Settings → Users &amp; Groups → <b>Automatically log in as</b> your TV user. System Settings → Energy (or Lock Screen) → <b>Prevent automatic sleeping</b> and turn the display off <b>Never</b>. If FileVault is on, auto-login needs it off.</li>
+        <li><b>Windows:</b> Settings → Accounts → Sign-in options → turn off “Require sign-in”, or press Win+R → <code>netplwiz</code> and untick “Users must enter a user name and password”. Settings → System → Power → Screen and sleep → <b>Never</b>.</li>
+        <li>Pair a remote (see Remotes) and restart — the computer comes up straight into JD.</li></ol>
+        <div class="tip">Older Intel Macs need the Intel build of the app. Fire TV and Android boxes: install the JD app (.apk); it appears on the home screen's apps row.</div></div>
       <div class="panel"><h3>What each button does in JD</h3><div class="list">
         ${[['Arrows / D-pad', 'Move'], ['OK / Enter / A', 'Select'], ['Back / Esc / B', 'Back'], ['Home', 'Home screen'], ['Play/Pause', 'Play or pause what’s playing'], ['Channel +/− or Next/Previous', 'Next / previous channel or track'], ['Left on the main menu', 'Open the side menu']].map(([k, v]) => `<div class="li"><div class="grow"><b>${k}</b></div><span class="tip">${v}</span></div>`).join('')}</div></div>
     </div>`;
+    if ($('#tvFull')) window.JDNative.tv().then((t) => { $('#tvFull').checked = t.fullscreen; $('#tvBoot').checked = t.startup; $('#tvFull').onchange = (e) => window.JDNative.tv({ fullscreen: e.target.checked }); $('#tvBoot').onchange = (e) => window.JDNative.tv({ startup: e.target.checked }).then((r) => toast(r.startup ? 'JD opens when this computer starts' : 'Won’t open at start-up')); });
     const log = $('#keyLog'); let n = 0;
     const DO = { ArrowUp: 'Move up', ArrowDown: 'Move down', ArrowLeft: 'Move left', ArrowRight: 'Move right', Enter: 'Select', ' ': 'Select', Escape: 'Back', Backspace: 'Back', BrowserBack: 'Back', GoBack: 'Back', Home: 'Home', BrowserHome: 'Home', MediaPlayPause: 'Play / pause', MediaPlay: 'Play', MediaPause: 'Pause', MediaStop: 'Stop', ChannelUp: 'Next channel', ChannelDown: 'Previous channel', MediaTrackNext: 'Next', MediaTrackPrevious: 'Previous' };
     const show = (name, what) => { if (!document.body.contains(log)) return; if (!n++) log.innerHTML = ''; const d = document.createElement('div'); d.innerHTML = `<b>${esc(name)}</b> <span class="tip">→ ${what ? esc(what) : 'not used by JD'}</span>`; log.prepend(d); while (log.children.length > 8) log.lastChild.remove(); };

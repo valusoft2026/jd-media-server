@@ -22,10 +22,11 @@
 <body><main>
   <div class="logo">JD</div>
   <h1>Connect to your JD server</h1>
-  <p>Looking for JD on your home network… Pick it below, or type its address.</p>
+  <p>Pick a server below, type an address — or paste an invite link someone sent you (…/lobby/name) to join their game.</p>
   <div class="msg" id="msg"></div>
+  <div class="list" id="saved"></div>
   <div class="list" id="list"><div class="tip">Searching…</div></div>
-  <div class="row"><input id="addr" placeholder="Address — like 10.0.0.105 or https://media.example.com" autocomplete="off"><button class="btn" id="go">Connect</button></div>
+  <div class="row"><input id="addr" placeholder="Address or invite link — like 10.0.0.105 or https://media.example.com/lobby/dan" autocomplete="off"><button class="btn" id="go">Connect</button></div>
   <div class="row"><button class="btn ghost" id="again">Search again</button></div>
   <p class="tip">Away from home? Use your server’s web address (https://…). <span id="ver"></span></p>
 </main>
@@ -42,14 +43,25 @@
     let found = [];
     try { found = parse(await Promise.resolve(JDSetup.scan())) || []; } catch {}
     $('#list').innerHTML = found.length ? found.map((f) => `<button class="srv" data-u="${esc(f.url)}"><b>JD Media Server</b><span>${esc(f.url.replace(/^https?:\/\//, ''))} · ${f.people} ${f.people === 1 ? 'person' : 'people'}</span></button>`).join('') : '<div class="tip">Didn’t find one automatically — type the address below.</div>';
-    document.querySelectorAll('[data-u]').forEach((b) => b.onclick = () => JDSetup.use(b.dataset.u));
+    document.querySelectorAll('#list [data-u]').forEach((b) => b.onclick = () => JDSetup.use(b.dataset.u));
     (document.querySelector('[data-u]') || $('#addr')).focus();
   }
+  // saved servers: your own and ones you've been invited to
+  async function saved() {
+    let list = []; try { list = parse(await Promise.resolve(JDSetup.saved())) || []; } catch {}
+    $('#saved').innerHTML = list.length ? '<div class="tip" style="margin:0">Your servers</div>' + list.map((s) => `<div style="display:flex;gap:8px"><button class="srv" style="flex:1" data-u="${esc(s.url)}"><b>${esc(s.url.replace(/^https?:\/\//, ''))}</b><span>Open</span></button><button class="btn ghost" data-forget="${esc(s.url)}" title="Remove">✕</button></div>`).join('') : '';
+    document.querySelectorAll('#saved [data-u]').forEach((b) => b.onclick = () => JDSetup.use(b.dataset.u));
+    document.querySelectorAll('[data-forget]').forEach((b) => b.onclick = async () => { await Promise.resolve(JDSetup.forget(b.dataset.forget)); saved(); });
+  }
+  saved();
   $('#go').onclick = async () => {
-    const v = $('#addr').value.trim(); if (!v) return;
+    let v = $('#addr').value.trim(); if (!v) return;
+    // an invite link: connect to that server, then open the lobby
+    let open = '';
+    try { const u = new URL(/^https?:\/\//.test(v) ? v : 'http://' + v); if (/^\/lobby\//.test(u.pathname)) { open = u.href; v = u.origin; } } catch {}
     $('#msg').textContent = 'Checking…';
     const r = parse(await Promise.resolve(JDSetup.probe(v)));
-    if (r && r.url) { $('#msg').textContent = ''; JDSetup.use(r.url); } else $('#msg').textContent = 'No JD server answered at that address.';
+    if (r && r.url) { $('#msg').textContent = ''; JDSetup.use(r.url, open ? r.url + new URL(open).pathname : ''); } else $('#msg').textContent = 'No JD server answered at that address.';
   };
   $('#addr').onkeydown = (e) => { if (e.key === 'Enter') $('#go').click(); };
   $('#again').onclick = search;

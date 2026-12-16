@@ -53,8 +53,6 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), partition: 'persist:jd', contextIsolation: true, sandbox: true }
   });
   win.once('ready-to-show', () => { win.show(); if (readCfg().fullscreen) win.setFullScreen(true); });
-  win.on('enter-full-screen', () => saveCfg({ fullscreen: true }));
-  win.on('leave-full-screen', () => saveCfg({ fullscreen: false }));
   // links to other sites (streaming services, help pages) open in the normal browser
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\/([\w-]+\.)*(apple\.com|spotify\.com)\//.test(url)) return { action: 'allow' };   // Apple Music / Spotify sign-in pop-ups stay in the app
@@ -63,7 +61,8 @@ function createWindow() {
   });
   win.webContents.on('will-navigate', (e, url) => {
     const s = readCfg().server;
-    if (s && !url.startsWith(s) && !url.startsWith('file:') && /^https?:/.test(url) && !/\/music-callback|accounts\.spotify\.com/.test(url)) { e.preventDefault(); shell.openExternal(url); }
+    const known = servers().some((x) => url.startsWith(x.url));
+    if (!known && !url.startsWith('file:') && /^https?:/.test(url) && !/\/music-callback|accounts\.spotify\.com/.test(url)) { e.preventDefault(); shell.openExternal(url); }
   });
   win.webContents.on('did-fail-load', (e, code, desc, url, isMain) => { if (isMain && !String(url).startsWith('file:')) showSetup(`Couldn’t reach ${readCfg().server || 'the server'} (${desc}). Is it on, and is this computer on the same network?`); });
   win.webContents.on('before-input-event', (e, i) => {
@@ -72,14 +71,31 @@ function createWindow() {
     if (i.key.toLowerCase() === 's' && i.shift && (i.control || i.meta)) { showSetup(); e.preventDefault(); }
   });
   const s = readCfg().server;
-  if (s) openServer(s); else showSetup();
+  if (process.env.JD_TEST_SETUP) showSetup(); else if (s) openServer(s); else showSetup();
   // developer check: JD_TEST_SHOT=/path.png saves a picture of the window after it loads
   if (process.env.JD_TEST_SHOT) win.webContents.on('did-finish-load', () => setTimeout(async () => { fs.writeFileSync(process.env.JD_TEST_SHOT, (await win.capturePage()).toPNG()); }, Number(process.env.JD_TEST_WAIT || 4000)));
 }
 
 ipcMain.handle('jd:scan', () => scan());
 ipcMain.handle('jd:probe', (e, url) => probe(/^https?:\/\//.test(url) ? url : `http://${url}${/:\d+$/.test(url) ? '' : ':8484'}`, 4000));
-ipcMain.handle('jd:use', (e, url) => { saveCfg({ server: url }); openServer(url); return true; });
+// Several servers: your own, plus anyone else's you've been invited to (a lobby link opens their game)
+const servers = () => readCfg().servers || (readCfg().server ? [{ url: readCfg().server }] : []);
+ipcMain.handle('jd:use', (e, url, open) => {
+  const list = servers().filter((s) => s.url !== url); list.unshift({ url });
+  saveCfg({ server: url, servers: list.slice(0, 12) });
+  openServer(open && open.startsWith(url) ? open : url); return true;
+});
+ipcMain.handle('jd:saved', () => servers());
+// TV-box mode: always full screen, and open when the computer starts (for a Mac mini / mini PC at a TV)
+const tvState = () => ({ fullscreen: !!readCfg().fullscreen, startup: app.getLoginItemSettings().openAtLogin });
+function setTv(o) {
+  if (o.fullscreen !== undefined) { saveCfg({ fullscreen: !!o.fullscreen }); win && win.setFullScreen(!!o.fullscreen); }
+  if (o.startup !== undefined) app.setLoginItemSettings({ openAtLogin: !!o.startup, openAsHidden: false });
+  buildMenu();
+  return tvState();
+}
+ipcMain.handle('jd:tv', (e, o) => (o ? setTv(o) : tvState()));
+ipcMain.handle('jd:forget', (e, url) => { saveCfg({ servers: servers().filter((s) => s.url !== url) }); return servers(); });
 ipcMain.handle('jd:setup', () => showSetup());
 ipcMain.handle('jd:openWeb', (e, url) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); });
 
@@ -99,13 +115,23 @@ async function checkUpdate() {
   } catch {}
 }
 
-app.whenReady().then(() => {
-  const isMac = process.platform === 'darwin';
+function buildMenu() {
+  const isMac = process.platform === 'darwin', tv = tvState();
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(isMac ? [{ role: 'appMenu' }] : []),
-    { label: 'JD', submenu: [{ label: 'Change server…', accelerator: 'CmdOrCtrl+Shift+S', click: () => showSetup() }, { label: 'Home', accelerator: 'CmdOrCtrl+H', click: () => { const s = readCfg().server; if (s) openServer(s); } }, { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'reload' }, ...(isMac ? [] : [{ role: 'quit' }])] },
+    { label: 'JD', submenu: [
+      { label: 'Servers & invites…', accelerator: 'CmdOrCtrl+Shift+S', click: () => showSetup() },
+      { label: 'Home', accelerator: 'CmdOrCtrl+Shift+H', click: () => { const s = readCfg().server; if (s) openServer(s); } },
+      { type: 'separator' },
+      { label: 'Always full screen (TV box)', type: 'checkbox', checked: tv.fullscreen, click: (m) => setTv({ fullscreen: m.checked }) },
+      { label: 'Open when this computer starts', type: 'checkbox', checked: tv.startup, click: (m) => setTv({ startup: m.checked }) },
+      { role: 'togglefullscreen' }, { role: 'reload' }, ...(isMac ? [] : [{ role: 'quit' }])
+    ] },
     { role: 'editMenu' }
   ]));
+}
+app.whenReady().then(() => {
+  buildMenu();
   createWindow();
   setTimeout(checkUpdate, 8000);
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
