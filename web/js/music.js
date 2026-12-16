@@ -318,35 +318,94 @@
     } catch (e) { toast(esc(e.message), 7000); }
   }
   const card = (x, play) => `<button class="mtile mcard nav" data-play='${esc(JSON.stringify(play))}'>${x.art ? `<img src="${esc(x.art)}" alt="" loading="lazy">` : initial(x.title)}<b>${esc(x.title)}</b><span>${esc(x.sub || '')}</span></button>`;
-  async function spotifyPage(q) {
+  const spImg = (a) => a?.[0]?.url;
+  const spCount = (p) => p.items?.total ?? p.tracks?.total ?? '';
+  // a playlist's songs (Spotify renamed /tracks → /items and track → item in 2026; old apps still use the old names)
+  async function spPlaylistItems(id) {
+    let r; try { r = await sp(`/playlists/${id}/items?limit=100`); } catch { r = await sp(`/playlists/${id}/tracks?limit=100`); }
+    const out = (r.items || []).map((x) => x.item || x.track).filter((t) => t && t.uri);
+    let next = r.next;
+    while (next && out.length < 500) { const n = await sp(next.replace('https://api.spotify.com/v1', '')); out.push(...(n.items || []).map((x) => x.item || x.track).filter((t) => t && t.uri)); next = n.next; }
+    return out;
+  }
+  const trackRows = (tracks) => `<div class="list sptracks">${tracks.map((t, i) => `<button class="li nav" data-i="${i}" style="width:100%;text-align:left">
+      <span class="tip" style="width:28px;text-align:right">${i + 1}</span>${spImg(t.album?.images) ? `<img src="${esc(spImg(t.album.images.slice(-1)))}" alt="" style="width:40px;height:40px;border-radius:6px">` : ''}
+      <div class="grow"><b>${esc(t.name)}</b><div class="tip">${esc((t.artists || []).map((a) => a.name).join(', '))}${t.album?.name ? ' · ' + esc(t.album.name) : ''}</div></div>
+      <span class="tip">${t.duration_ms ? Math.floor(t.duration_ms / 60000) + ':' + String(Math.floor(t.duration_ms / 1000) % 60).padStart(2, '0') : ''}</span></button>`).join('')}</div>`;
+  function spShell(q) {
+    const _h = location.hash;
     setCrumbs([['Music', '#/music'], ['Spotify', '']]); setGlow('#1DB954'); backdrop('');
+    return _h;
+  }
+  async function spGate(_h) {
     const c = await cfg();
-    if (!c.spotify) return (view.innerHTML = `${tabs('spotify')}${setupNote('Spotify', 'a free Spotify developer app (2 minutes)')}`);
-    if (!window.isSecureContext) return (view.innerHTML = `${tabs('spotify')}<div class="panel"><h3>Open JD with https to use Spotify</h3><div class="tip">Spotify only signs in on a secure address. Use your https address (for example https://media.danielholmstock.com) on this device.</div></div>`);
-    if (!spStore()) return (view.innerHTML = `${tabs('spotify')}<div class="panel"><h3>Connect Spotify on this device</h3><div class="tip">Plays full songs and your playlists right here. Needs Spotify Premium; each person signs in with their own account.</div><button class="btn primary nav" id="spGo" style="margin-top:12px">Connect Spotify</button></div>`, $('#spGo').onclick = spConnect);
+    if (location.hash !== _h) return false;
+    if (!c.spotify) { view.innerHTML = `${tabs('spotify')}${setupNote('Spotify', 'a free Spotify developer app (2 minutes)')}`; return false; }
+    if (!window.isSecureContext) { view.innerHTML = `${tabs('spotify')}<div class="panel"><h3>Open JD with https to use Spotify</h3><div class="tip">Spotify only signs in on a secure address. Use your https address (for example https://media.danielholmstock.com) on this device.</div></div>`; return false; }
+    if (!spStore()) { view.innerHTML = `${tabs('spotify')}<div class="panel"><h3>Connect Spotify on this device</h3><div class="tip">Plays full songs and your playlists right here. Needs Spotify Premium; each person signs in with their own account.</div><button class="btn primary nav" id="spGo" style="margin-top:12px">Connect Spotify</button></div>`; $('#spGo').onclick = spConnect; return false; }
+    return true;
+  }
+  function spHeader(q) {
     view.innerHTML = `${tabs('spotify')}<form class="wsearch" id="sF"><input class="inp nav" id="sQ" placeholder="Search songs, artists, albums, playlists" value="${esc(q || '')}" autocomplete="off"><button class="btn primary nav">Search</button><button type="button" class="btn nav" id="spOut">Disconnect</button></form><div id="sBody"><div class="tip">Loading…</div></div>`;
     $('#sF').onsubmit = (e) => { e.preventDefault(); const v = $('#sQ').value.trim(); location.hash = v ? '#/music/spotify/search/' + encodeURIComponent(v) : '#/music/spotify'; };
     $('#spOut').onclick = () => { localStorage.removeItem('jd.spotify'); SP.player?.disconnect(); SP.player = null; SP.device = null; spotifyPage(); };
-    const img = (a) => a?.[0]?.url;
+    return $('#sBody');
+  }
+  async function spotifyPage(q) {
+    const _h = spShell(q);
+    if (!(await spGate(_h))) return;
+    const body = spHeader(q);
     try {
       let html = '';
       if (q) {
         const r = await sp('/search?' + new URLSearchParams({ q, type: 'track,album,playlist', limit: '20' }));
         const tracks = (r.tracks?.items || []).filter(Boolean);
-        html += tracks.length ? `<h3 class="svh">Songs</h3><div class="mgrid">${tracks.map((t, i) => card({ title: t.name, sub: t.artists.map((a) => a.name).join(', '), art: img(t.album.images) }, { uris: tracks.slice(i).map((x) => x.uri) })).join('')}</div>` : '';
+        html += tracks.length ? `<h3 class="svh">Songs</h3><div class="mgrid">${tracks.map((t, i) => card({ title: t.name, sub: t.artists.map((a) => a.name).join(', '), art: spImg(t.album.images) }, { uris: tracks.slice(i).map((x) => x.uri) })).join('')}</div>` : '';
         const al = (r.albums?.items || []).filter(Boolean);
-        html += al.length ? `<h3 class="svh">Albums</h3><div class="mgrid">${al.map((a) => card({ title: a.name, sub: a.artists.map((x) => x.name).join(', '), art: img(a.images) }, { context_uri: a.uri })).join('')}</div>` : '';
+        html += al.length ? `<h3 class="svh">Albums</h3><div class="mgrid">${al.map((a) => card({ title: a.name, sub: a.artists.map((x) => x.name).join(', '), art: spImg(a.images) }, { context_uri: a.uri })).join('')}</div>` : '';
         const pl = (r.playlists?.items || []).filter(Boolean);
-        html += pl.length ? `<h3 class="svh">Playlists</h3><div class="mgrid">${pl.map((p) => card({ title: p.name, sub: p.owner?.display_name, art: img(p.images) }, { context_uri: p.uri })).join('')}</div>` : '';
+        html += pl.length ? `<h3 class="svh">Playlists</h3><div class="mgrid">${pl.map((p) => card({ title: p.name, sub: p.owner?.display_name, art: spImg(p.images) }, { context_uri: p.uri })).join('')}</div>` : '';
       } else {
-        const [pl, liked] = await Promise.all([sp('/me/playlists?limit=50'), sp('/me/tracks?limit=30').catch(() => ({ items: [] }))]);
-        const lt = liked.items.map((x) => x.track).filter(Boolean);
-        html += lt.length ? `<h3 class="svh">Liked songs</h3><div class="mgrid">${lt.map((t, i) => card({ title: t.name, sub: t.artists.map((a) => a.name).join(', '), art: img(t.album.images) }, { uris: lt.slice(i).map((x) => x.uri) })).join('')}</div>` : '';
-        html += `<h3 class="svh">Your playlists</h3><div class="mgrid">${(pl.items || []).filter(Boolean).map((p) => card({ title: p.name, sub: `${p.tracks?.total ?? ''} songs`, art: img(p.images) }, { context_uri: p.uri })).join('')}</div>`;
+        const pl = await sp('/me/playlists?limit=50');
+        const tile = (href, title, sub, art) => `<a class="mtile mcard nav" href="${href}">${art ? `<img src="${esc(art)}" alt="" loading="lazy">` : initial(title)}<b>${esc(title)}</b><span>${esc(sub)}</span></a>`;
+        html += `<h3 class="svh">Your playlists</h3><div class="mgrid">${tile('#/music/spotify/liked', 'Liked Songs', 'Your liked songs', '')}${(pl.items || []).filter(Boolean).map((p) => tile('#/music/spotify/playlist/' + p.id, p.name, `${spCount(p)} songs`, spImg(p.images))).join('')}</div>`;
       }
-      $('#sBody').innerHTML = html || '<div class="tip">Nothing found.</div>';
-      $$('[data-play]').forEach((b) => b.onclick = () => spPlay(JSON.parse(b.dataset.play)));
-    } catch (e) { $('#sBody').innerHTML = `<div class="tip">${esc(e.message)}</div>`; }
+      if (location.hash !== _h || !body.isConnected) return;
+      body.innerHTML = html || '<div class="tip">Nothing found.</div>';
+      body.querySelectorAll('[data-play]').forEach((b) => b.onclick = () => spPlay(JSON.parse(b.dataset.play)));
+    } catch (e) { if (body.isConnected) body.innerHTML = `<div class="tip">${esc(e.message)}</div>`; }
+  }
+  // one playlist (or Liked Songs): its songs, Play / Shuffle, click a song to play from there
+  async function spotifyList(id) {
+    const _h = spShell();
+    if (!(await spGate(_h))) return;
+    const body = spHeader('');
+    try {
+      let title, sub, art, tracks, ctx = null;
+      if (id === 'liked') {
+        title = 'Liked Songs'; tracks = [];
+        let next = '/me/tracks?limit=50';
+        while (next && tracks.length < 500) { const r = await sp(next.replace('https://api.spotify.com/v1', '')); tracks.push(...(r.items || []).map((x) => x.track || x.item).filter(Boolean)); next = r.next; }
+        sub = `${tracks.length} songs`;
+      } else {
+        const p = await sp(`/playlists/${id}?fields=name,uri,images,owner(display_name),description`);
+        title = p.name; art = spImg(p.images); ctx = p.uri; sub = p.owner?.display_name || '';
+        tracks = await spPlaylistItems(id).catch(() => []);
+        sub += ` · ${tracks.length} songs`;
+      }
+      setCrumbs([['Music', '#/music'], ['Spotify', '#/music/spotify'], [title, '']]);
+      if (location.hash !== _h || !body.isConnected) return;
+      body.innerHTML = `<div class="sphead" style="display:flex;gap:18px;align-items:flex-end;margin:10px 0 16px">${art ? `<img src="${esc(art)}" alt="" style="width:140px;height:140px;border-radius:12px;object-fit:cover">` : ''}
+          <div><h2 style="margin:0">${esc(title)}</h2><div class="tip">${esc(sub)}</div>
+          <div style="margin-top:10px;display:flex;gap:8px"><button class="btn primary nav" id="spAll">▶ Play</button><button class="btn nav" id="spShuf">🔀 Shuffle</button><a class="btn nav" href="#/music/spotify">← Playlists</a></div></div></div>
+        ${tracks.length ? trackRows(tracks) : '<div class="tip">Spotify doesn’t share the songs of this playlist with apps (only playlists you own or collaborate on). You can still press Play.</div>'}`;
+      const play = (i, shuffle) => {
+        const b = ctx ? { context_uri: ctx, ...(i != null && tracks[i] ? { offset: { uri: tracks[i].uri } } : {}) } : { uris: tracks.slice(i || 0).map((t) => t.uri).slice(0, 300) };
+        spPlay(b).then(() => shuffle && sp(`/me/player/shuffle?state=true`, { method: 'PUT' }).catch(() => {}));
+      };
+      $('#spAll').onclick = () => play(0); $('#spShuf').onclick = () => play(Math.floor(Math.random() * Math.max(1, tracks.length)), true);
+      body.querySelectorAll('[data-i]').forEach((b) => b.onclick = () => play(Number(b.dataset.i)));
+    } catch (e) { if (body.isConnected) body.innerHTML = `<div class="tip">${esc(e.message)}</div>`; }
   }
 
   // ================= Apple Music (MusicKit JS) =================
@@ -477,6 +536,8 @@
     let m;
     if ((m = h.match(/^#\/music\/radio\/tag\/(.+)/))) return radioPage({ tag: decodeURIComponent(m[1]) });
     if ((m = h.match(/^#\/music\/spotify\/search\/(.+)/))) return spotifyPage(decodeURIComponent(m[1]));
+    if ((m = h.match(/^#\/music\/spotify\/playlist\/(\w+)/))) return spotifyList(m[1]);
+    if (h.startsWith('#/music/spotify/liked')) return spotifyList('liked');
     if (h.startsWith('#/music/spotify')) return spotifyPage();
     if ((m = h.match(/^#\/music\/apple\/search\/(.+)/))) return applePage(decodeURIComponent(m[1]));
     if (h.startsWith('#/music/apple')) return applePage();
