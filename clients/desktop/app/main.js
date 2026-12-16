@@ -56,6 +56,9 @@ async function secureUrl(url) {
 }
 const ownOrigin = (url) => { try { const o = new URL(url).origin; return servers().some((s) => { try { return new URL(s.url).origin === o; } catch { return false; } }); } catch { return false; } };
 app.on('certificate-error', (e, wc, url, err, cert, cb) => { if (ownOrigin(url)) { e.preventDefault(); cb(true); } else cb(false); });
+// Live connections (lobbies, voice, streamed games) check certificates separately: trust the home server's own
+// certificate for your saved servers' addresses; everything else gets the normal check.
+const ownHost = (h) => servers().some((s) => { try { return new URL(s.url).hostname === h; } catch { return false; } });
 function openServer(url) {
   win.loadURL(url).catch(() => {});
 }
@@ -148,6 +151,7 @@ function buildMenu() {
   ]));
 }
 app.whenReady().then(() => {
+  require('electron').session.fromPartition('persist:jd').setCertificateVerifyProc((req, cb) => cb(req.verificationResult === 'OK' ? 0 : ownHost(req.hostname) ? 0 : -3));
   buildMenu();
   createWindow();
   setTimeout(checkUpdate, 8000);
