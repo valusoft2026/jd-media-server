@@ -123,7 +123,7 @@ let JD_THEMES = [];
     { id: 'settings', label: 'Settings', sub: [['General', '#/settings/general'], ['Games', '#/settings/games'], ['Videos', '#/settings/videos'], ['Live TV', '#/settings/livetv'], ['Photos', '#/settings/photos'], ['Users', '#/settings/users']] }
   ];
   let homeSel = Number(sessionStorage.getItem('jd.home') || 0);
-  async function home() {
+  async function home() { const _h = location.hash;
     if (window.JDSpine && window.JDSpine.mode() === 'spine') return heroHome();
     setCrumbs([]); setGlow(null);
     const recent = await api('/api/arcade/games?recent=1&limit=16').catch(() => []);
@@ -132,7 +132,7 @@ let JD_THEMES = [];
     const pickBg = row.find((g) => g.art.snap) || row.find((g) => g.art.box);
     backdrop(pickBg ? artUrl(pickBg, pickBg.art.snap ? 'snap' : 'box') : '');
     const now = new Date();
-    view.innerHTML = `<div class="home">
+    if (location.hash !== _h) return; view.innerHTML = `<div class="home">
       <div class="clock"><span>${now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</span><b id="clk">${now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</b></div>
       <div class="blade">
         <div class="menu" role="menubar">${MENU.map((m, i) => `<button class="mi nav${i === homeSel ? ' on' : ''}${m.soon ? ' soon' : ''}" data-i="${i}" role="menuitem">${m.label}<small>${m.soon ? 'COMING SOON' : m.id === 'arcade' ? `${S.systems.reduce((n, s) => n + s.games, 0).toLocaleString()} GAMES` : ({ media: 'MOVIES · LIVE TV · STREAMING · HOME VIDEOS', photos: 'TIMELINE · MEMORIES', music: 'RADIO · SPOTIFY · APPLE MUSIC · YOUTUBE' })[m.id] || 'JD HOME'}</small></button>`).join('')}</div>
@@ -203,7 +203,7 @@ let JD_THEMES = [];
   }
 
   // ================= HOME (side spine): featured hero + rows; the artwork gets the screen =================
-  async function heroHome() {
+  async function heroHome() { const _h = location.hash;
     setCrumbs([]); setGlow(null);
     const C = window.JDMedia && window.JDMedia.cards;
     const [mh, ml, recent, cats, photos] = await Promise.all([
@@ -241,7 +241,7 @@ let JD_THEMES = [];
     const flow = theme === 'flow3d' && feat.length > 1;
     const recentRows = (mh?.rows || []).filter((r) => r.items.length).map((r) => row(esc(r.title), r.items.map((x) => (r.kind === 'home' || r.kind === 'other' ? C.wide(x, { play: true }) : C.poster(x))).join(''), `#/videos/lib/${r.library}`)).join('');
     const ph = photos?.photos || [];
-    view.innerHTML = `${wall}${flow ? `<section class="pflow" id="pflow">${feat.map((f, k) => `<a class="nav${/thumb|snap/.test(f.img) ? ' wide' : ''}" href="${f.more}" data-k="${k}" style="background-image:url('${f.img}')"><b>${esc(f.title)}</b></a>`).join('')}</section>` : ''}${!flow && feat.length ? `<section class="hhero" id="hhero" style="--img:url('${feat[0].img}')">${heroHtml(feat[0])}${feat.length > 1 ? `<div class="hh-dots">${feat.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}</section>` : ''}
+    if (location.hash !== _h) return; view.innerHTML = `${wall}${flow ? `<section class="pflow" id="pflow">${feat.map((f, k) => `<a class="nav${/thumb|snap/.test(f.img) ? ' wide' : ''}" href="${f.more}" data-k="${k}" style="background-image:url('${f.img}')"><b>${esc(f.title)}</b></a>`).join('')}</section>` : ''}${!flow && feat.length ? `<section class="hhero" id="hhero" style="--img:url('${feat[0].img}')">${heroHtml(feat[0])}${feat.length > 1 ? `<div class="hh-dots">${feat.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}</section>` : ''}
       ${C && cont.length ? row('Continue watching', cont.map((x) => C.wide(x, { play: true })).join('')) : ''}
       ${recent.length ? row('Continue playing', recent.map((g) => boxHtml(g, { badge: g.hasSave ? 'RESUME' : '' })).join(''), '#/list/recent') : ''}
       ${catTiles ? row('Popular categories', catTiles) : ''}
@@ -269,7 +269,7 @@ let JD_THEMES = [];
   }
 
   // ================= GAME STORE (shelves) =================
-  async function store() {
+  async function store() { const _h = location.hash;
     setCrumbs([['Arcade', '']]); setGlow(null);
     await loadSystems();
     const total = S.systems.reduce((n, s) => n + s.games, 0);
@@ -283,7 +283,7 @@ let JD_THEMES = [];
     const topCats = Object.entries(cats.genres).filter(([k]) => k !== 'Other').sort((a, b) => b[1] - a[1]).slice(0, 2);
     const catLists = await Promise.all(topCats.map(([k]) => api(`/api/arcade/games?category=${encodeURIComponent(k)}&limit=30`)));
     const all = [recent, fav, added, two, four, ...perSys, ...catLists].flat();
-    view.innerHTML = `
+    if (location.hash !== _h) return; view.innerHTML = `
       ${shelf('Continue playing', recent, '#/list/recent', { badge: '' })}
       ${shelf('Your favorites', fav, '#/list/fav')}
       ${shelf('Newly added', added, null)}
@@ -300,7 +300,7 @@ let JD_THEMES = [];
     const first = $('.box'); if (first) first.focus({ preventScroll: true });
   }
   function emptyArcade() {
-    view.innerHTML = `<div class="empty-state" style="margin-top:30px"><h2>Let’s fill your arcade</h2>
+    if (location.hash !== _h) return; view.innerHTML = `<div class="empty-state" style="margin-top:30px"><h2>Let’s fill your arcade</h2>
       <p>Drop ROMs or zips into the folder for their system inside your games folder (<code>${esc(S.cache.master || 'Settings → Games')}</code>), drag them onto this page, or link folders you already have under Settings → Games. JD adds them and downloads the art automatically.</p>
       <div class="actions" style="justify-content:center"><button class="btn primary nav" id="emptyAdd">${icon(I.upload)}Add games</button><a class="btn nav" href="#/settings/games">${icon(I.folder)}Game locations</a></div></div>`;
     $('#emptyAdd').onclick = () => $('#file').click();
@@ -317,14 +317,14 @@ let JD_THEMES = [];
   // Systems: a cover flow of the real consoles; the games of the one in front sit on shelves below,
   // grouped by kind of game and by how many can play.
   let sysFlowI = Number(sessionStorage.getItem('jd.sysflow') || 0);
-  async function systemsPage() {
+  async function systemsPage() { const _h = location.hash;
     setCrumbs([['Arcade', '#/arcade'], ['Systems', '']]); setGlow(null);
     await loadSystems();
     const showAll = localStorage.getItem('jd.allsys') === '1';
     const list = S.systems.filter((s) => showAll || s.games).sort((a, b) => a.year - b.year);
-    if (!list.length) { view.innerHTML = '<div class="empty-state"><h2>No games yet</h2><p>Add games in Settings → Games.</p></div>'; return; }
+    if (!list.length) { if (location.hash !== _h) return; view.innerHTML = '<div class="empty-state"><h2>No games yet</h2><p>Add games in Settings → Games.</p></div>'; return; }
     sysFlowI = Math.min(sysFlowI, list.length - 1);
-    view.innerHTML = `<div class="section-h"><h2>Systems</h2><button class="chip nav" id="toggleAll">${showAll ? 'Hide empty systems' : `Show all ${S.systems.length}`}</button></div>
+    if (location.hash !== _h) return; view.innerHTML = `<div class="section-h"><h2>Systems</h2><button class="chip nav" id="toggleAll">${showAll ? 'Hide empty systems' : `Show all ${S.systems.length}`}</button></div>
       <div class="cflow nav" id="cflow" tabindex="0">${list.map((s, k) => `<button class="cc" data-k="${k}" tabindex="-1" style="--c:${s.color}"><img src="/api/arcade/systems/${s.id}/photo" alt="" onerror="this.remove()"><b>${esc(s.name)}</b><small>${s.maker} · ${s.year}</small></button>`).join('')}</div>
       <div class="flow-info"><h2 id="cfT"></h2><div class="muted" id="cfS"></div></div>
       <div id="sysShelves"></div>`;
@@ -380,11 +380,11 @@ let JD_THEMES = [];
     wireBoxes(box, games);
   }
   const CAT_COLORS = { Fighting: '#DC2626', "Beat 'em Up": '#EA580C', Shooter: '#7C3AED', Platform: '#16A34A', Racing: '#0EA5E9', Sports: '#CA8A04', 'Puzzle & Party': '#DB2777', RPG: '#4338CA', Adventure: '#0F766E', Action: '#B91C1C', 'Strategy & Sim': '#475569', 'Pinball & Casino': '#9333EA', Music: '#E11D48', Other: '#64748B' };
-  async function categoriesPage() {
+  async function categoriesPage() { const _h = location.hash;
     setCrumbs([['Arcade', '#/arcade'], ['Categories', '']]); setGlow(null);
     const c = await api('/api/arcade/categories');
     const pc = (p) => Object.values(c.players[p]).reduce((a, b) => a + b, 0);
-    view.innerHTML = `<div class="section-h"><h2>Multiplayer</h2><span class="muted">Great for online lobbies</span></div>
+    if (location.hash !== _h) return; view.innerHTML = `<div class="section-h"><h2>Multiplayer</h2><span class="muted">Great for online lobbies</span></div>
       <div class="cats">${[2, 3, 4].map((p) => `<a class="cat big nav" href="#/players/${p}" style="--c:${['', '', '#4FD1C5', '#FFB547', '#A78BFA'][p]}"><b>${p}${p === 4 ? '+' : ''} Players</b><span>${plural(pc(p), 'game')}</span></a>`).join('')}</div>
       <div class="section-h"><h2>Genres</h2>${c.unknownPlayers ? `<span class="tip">Some games have no genre or player count yet — edit them on the game’s page.</span>` : ''}</div>
       <div class="cats">${Object.entries(c.genres).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<a class="cat nav" href="#/cat/${encodeURIComponent(k)}" style="--c:${CAT_COLORS[k] || '#64748B'}"><b>${esc(k)}</b><span>${plural(n, 'game')}</span></a>`).join('')}
@@ -394,12 +394,12 @@ let JD_THEMES = [];
 
   // ================= GAME LISTS (system, category, players, search) =================
   const sel = { key: null, list: [], letter: null, flowIdx: 0 };
-  async function listPage(key, title, url, crumbs, extraBar = '') {
+  async function listPage(key, title, url, crumbs, extraBar = '') { const _h = location.hash;
     if (sel.key !== key) Object.assign(sel, { key, letter: null });
     setCrumbs(crumbs);
     sel.list = await api(url);
     const letters = [...new Set(sel.list.map((g) => { const c = g.title.replace(/^(the|a|an)\s+/i, '')[0].toUpperCase(); return /[A-Z]/.test(c) ? c : '#'; }))].sort();
-    view.innerHTML = `<div class="section-h"><h2>${esc(title)}</h2><span class="muted">${plural(sel.list.length, 'game')}</span></div>
+    if (location.hash !== _h) return; view.innerHTML = `<div class="section-h"><h2>${esc(title)}</h2><span class="muted">${plural(sel.list.length, 'game')}</span></div>
       ${extraBar}
       <div class="toolbar"><div class="letters" style="display:flex;flex-wrap:wrap;gap:2px">${letters.length > 6 ? letters.map((c) => `<button class="chip nav${sel.letter === c ? ' on' : ''}" style="height:32px;padding:0 10px" data-letter="${c}">${c}</button>`).join('') : ''}</div>
         <span class="sp"></span><div class="seg"><button class="nav${S.mode === 'grid' ? ' on' : ''}" data-mode="grid" aria-label="Shelves">${icon(I.grid)}</button><button class="nav${S.mode === 'flow' ? ' on' : ''}" data-mode="flow" aria-label="Cover Flow">${icon(I.flow)}</button></div></div>
@@ -460,14 +460,14 @@ let JD_THEMES = [];
     if (flowActive() && (e.detail === 'left' || e.detail === 'right')) { e.preventDefault(); flowStep(e.detail === 'left' ? -1 : 1); }
   });
 
-  async function systemPage(id) {
+  async function systemPage(id) { const _h = location.hash;
     if (!S.systems.length) await loadSystems();
     const s = S.byId[id];
     if (!s) return (location.hash = '#/systems');
     setGlow(s.color);
     if (!s.games) {
       setCrumbs([['Arcade', '#/arcade'], [s.name, '']]);
-      view.innerHTML = `<div class="empty-state" style="margin-top:30px"><h2>No ${esc(s.name)} games yet</h2>
+      if (location.hash !== _h) return; view.innerHTML = `<div class="empty-state" style="margin-top:30px"><h2>No ${esc(s.name)} games yet</h2>
         <p>${s.mode === 'native' ? `${esc(s.name)} runs in the JD Player app (${esc(s.native)}) — coming next. Add games now so they’re ready.` : `Drop them into the <b>${esc(s.folder)}</b> folder of your games folder, or here.`}</p>
         <div class="actions" style="justify-content:center"><button class="btn primary nav" id="emptyAdd">${icon(I.upload)}Add ${esc(s.name)} games</button></div></div>`;
       $('#emptyAdd').onclick = () => { uploadSystem = id; $('#file').click(); };
@@ -486,7 +486,7 @@ let JD_THEMES = [];
   }
 
   // ================= GAME PAGE =================
-  async function gamePage(id) {
+  async function gamePage(id) { const _h = location.hash;
     const g = await api(`/api/arcade/games/${id}`);
     if (!S.systems.length) await loadSystems();
     const s = S.byId[g.system];
@@ -498,7 +498,7 @@ let JD_THEMES = [];
     const blocked = s.mode === 'native' && !streamed ? `Plays in the JD Player app (${s.native}) — next build`
       : s.bios && !s.bios.ok ? `Needs a BIOS file: ${s.bios.files.filter((f) => f.required).map((f) => f.file).join(' or ')} (Settings → Games)`
       : s.threads && !window.crossOriginIsolated ? 'This system needs HTTPS — open JD through your subdomain' : '';
-    view.innerHTML = `<section class="gamepage" style="--c:${s.color}">
+    if (location.hash !== _h) return; view.innerHTML = `<section class="gamepage" style="--c:${s.color}">
       <div class="case"><div class="b3"><img src="${artUrl(g)}" alt="" id="caseImg"></div></div>
       <div class="gi">
         <div class="facts">
@@ -616,10 +616,10 @@ let JD_THEMES = [];
   const closeModal = () => $('#modal')?.remove();
 
   // ================= ONLINE: my lobbies =================
-  async function onlinePage(join) {
+  async function onlinePage(join) { const _h = location.hash;
     setCrumbs([['Play Online', '']]); setGlow('#4FD1C5'); backdrop('');
     const lobbies = await api('/api/party/lobbies');
-    view.innerHTML = `<div class="section-h"><h2>Your lobbies</h2><span class="muted">Permanent links — bookmark them and share with friends</span></div>
+    if (location.hash !== _h) return; view.innerHTML = `<div class="section-h"><h2>Your lobbies</h2><span class="muted">Permanent links — bookmark them and share with friends</span></div>
       <div class="list">${lobbies.map((l) => `<div class="li"><span class="state ${l.live ? 'ok' : ''}">${l.live ? `${l.live} IN` : 'IDLE'}</span>
         <div class="grow"><b>${esc(l.name)}</b><div class="tip"><code>${esc(l.share)}</code> · ${l.hasPassword ? 'password locked' : 'anyone with the link'} · up to ${l.maxPlayers} players</div></div>
         <button class="btn small nav" data-copy="${esc(l.share)}">${icon(I.copy)}Copy link</button>
@@ -774,12 +774,12 @@ let JD_THEMES = [];
     srvT = setTimeout(() => { if (document.body.contains(box) && location.hash.startsWith('#/settings/server') && !box.contains(document.activeElement?.closest('input'))) serverPage(box); }, 5000);
   }
 
-  async function settingsPage(tab) {
+  async function settingsPage(tab) { const _h = location.hash;
     tab = tab || 'general';
     setCrumbs([['Settings', '']]); setGlow(null); backdrop('');
     if (tab === 'movies') tab = 'videos';
     const tabs = [['general', 'General'], ['games', 'Games'], ['videos', 'Videos'], ['livetv', 'Live TV'], ['photos', 'Photos'], ['music', 'Music'], ['devices', 'Devices & remotes'], ['users', 'Users'], ['server', 'Server']].filter(([k]) => (k !== 'users' && k !== 'server') || isAdmin());
-    view.innerHTML = `<div class="tabs">${tabs.map(([k, n]) => `<a class="chip nav${k === tab ? ' on' : ''}" href="#/settings/${k}">${n}</a>`).join('')}</div><div id="stab"></div>`;
+    if (location.hash !== _h) return; view.innerHTML = `<div class="tabs">${tabs.map(([k, n]) => `<a class="chip nav${k === tab ? ' on' : ''}" href="#/settings/${k}">${n}</a>`).join('')}</div><div id="stab"></div>`;
     const box = $('#stab');
     if (tab === 'games') return gamesSettings(box);
     if (tab === 'users') return usersSettings(box);
