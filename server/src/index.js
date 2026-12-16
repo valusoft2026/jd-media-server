@@ -158,6 +158,27 @@ const server = http.createServer(app);
   dg.bind(config.port);
 })();
 party.attach(server);
+// Home-network HTTPS (self-signed) for the JD apps: browsers and app web views only allow the video decoder,
+// microphone (voice chat) and some game features on https, so the apps use https://<server>:8443 at home.
+(() => {
+  const port = Number(process.env.JD_TLS_PORT || 8443);
+  if (!port) return;
+  try {
+    const dir = path.join(config.DATA, 'tls'), key = path.join(dir, 'key.pem'), crt = path.join(dir, 'cert.pem');
+    if (!fs.existsSync(crt)) {
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      const ips = new Set(['127.0.0.1', process.env.JD_HOST_IP].filter(Boolean));
+      for (const a of Object.values(require('os').networkInterfaces()).flat()) if (a && a.family === 'IPv4') ips.add(a.address);
+      const san = ['DNS:localhost', ...[...ips].map((i) => 'IP:' + i)].join(',');
+      require('child_process').execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '3650', '-subj', '/CN=JD Media Server', '-addext', 'subjectAltName=' + san, '-keyout', key, '-out', crt], { stdio: 'ignore' });
+      fs.chmodSync(key, 0o600);
+    }
+    const tls = require('https').createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(crt) }, app);
+    party.attach(tls);
+    tls.on('error', (e) => console.warn('[https]', e.message));
+    tls.listen(port, () => console.log(`Home-network HTTPS for the apps on :${port}`));
+  } catch (e) { console.warn('[https] off:', e.message); }
+})();
 server.listen(config.port, () => {
   console.log(`${config.name} ${config.version} (build ${config.build}) on :${config.port}`);
   console.log(`Master games folder: ${config.master}`);

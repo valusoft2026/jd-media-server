@@ -7,6 +7,7 @@ services:
     shm_size: "1gb"                         # room for the server's own game browser (streamed play)
     ports:
       - "${JD_PORT:-8484}:8484"
+      - "${JD_TLS_PORT:-8443}:8443"           # home-network https for the JD apps (video decoder, voice chat)
       - "${JD_PORT:-8484}:8484/udp"         # lets the JD apps find this server on the home network
       - "8485-8489:8485-8489/udp"           # LAN-party relay (forward these UDP ports on your router for players outside the house)
     env_file: .env

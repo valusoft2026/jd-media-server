@@ -10,6 +10,10 @@ const https = require('https');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 const CFG = path.join(app.getPath('userData'), 'jd.json');
 const readCfg = () => { try { return JSON.parse(fs.readFileSync(CFG, 'utf8')); } catch { return {}; } };
+// Games streamed from the server need the browser's video decoder, and voice chat needs the microphone:
+// both only work on https. At home the server also answers on https://<server>:8443 (its own certificate),
+// and saved plain-http servers are treated as secure as a fallback.
+{ const insecure = (readCfg().servers || []).map((s) => s.url).filter((u) => /^http:/.test(u)); if (insecure.length) app.commandLine.appendSwitch('unsafely-treat-insecure-origin-as-secure', insecure.join(',')); }
 const saveCfg = (c) => { fs.mkdirSync(path.dirname(CFG), { recursive: true }); fs.writeFileSync(CFG, JSON.stringify({ ...readCfg(), ...c }, null, 2)); };
 let win = null;
 
@@ -18,7 +22,7 @@ function probe(base, timeout = 1500) {
   return new Promise((resolve) => {
     let u; try { u = new URL('/api/core/profiles', base); } catch { return resolve(null); }
     const lib = u.protocol === 'https:' ? https : http;
-    const req = lib.get(u, { timeout, headers: { 'User-Agent': 'JD-App' } }, (res) => {
+    const req = lib.get(u, { timeout, headers: { 'User-Agent': 'JD-App' }, rejectUnauthorized: false }, (res) => {
       let b = ''; res.setEncoding('utf8'); res.on('data', (d) => { b += d; if (b.length > 20000) req.destroy(); });
       res.on('end', () => { try { const j = JSON.parse(b); resolve(Array.isArray(j.users) ? { url: base.replace(/\/+$/, ''), people: j.users.length } : null); } catch { resolve(null); } });
     });
@@ -43,6 +47,15 @@ async function scan() {
 function showSetup(msg) {
   win.loadFile(path.join(__dirname, 'setup.html'), { query: { msg: msg || '', last: readCfg().server || '', v: app.getVersion() } });
 }
+// http://10.0.0.105:8484 → https://10.0.0.105:8443 when the server offers it
+async function secureUrl(url) {
+  try {
+    const u = new URL(url); if (u.protocol !== 'http:') return url;
+    const s = `https://${u.hostname}:8443`; return (await probe(s, 2500)) ? s : url;
+  } catch { return url; }
+}
+const ownOrigin = (url) => { try { const o = new URL(url).origin; return servers().some((s) => { try { return new URL(s.url).origin === o; } catch { return false; } }); } catch { return false; } };
+app.on('certificate-error', (e, wc, url, err, cert, cb) => { if (ownOrigin(url)) { e.preventDefault(); cb(true); } else cb(false); });
 function openServer(url) {
   win.loadURL(url).catch(() => {});
 }
@@ -72,7 +85,9 @@ function createWindow() {
     if (i.key.toLowerCase() === 's' && i.shift && (i.control || i.meta)) { showSetup(); e.preventDefault(); }
   });
   const s = readCfg().server;
-  if (process.env.JD_TEST_SETUP) showSetup(); else if (s) openServer(s); else showSetup();
+  if (process.env.JD_TEST_SETUP) showSetup();
+  else if (s) secureUrl(s).then((u) => { if (u !== s) remember(u); openServer(u); });
+  else showSetup();
   // developer check: JD_TEST_SHOT=/path.png saves a picture of the window after it loads
   if (process.env.JD_TEST_SHOT) win.webContents.on('did-finish-load', () => setTimeout(async () => { fs.writeFileSync(process.env.JD_TEST_SHOT, (await win.capturePage()).toPNG()); }, Number(process.env.JD_TEST_WAIT || 4000)));
 }
@@ -81,10 +96,11 @@ ipcMain.handle('jd:scan', () => scan());
 ipcMain.handle('jd:probe', (e, url) => probe(/^https?:\/\//.test(url) ? url : `http://${url}${/:\d+$/.test(url) ? '' : ':8484'}`, 4000));
 // Several servers: your own, plus anyone else's you've been invited to (a lobby link opens their game)
 const servers = () => readCfg().servers || (readCfg().server ? [{ url: readCfg().server }] : []);
-ipcMain.handle('jd:use', (e, url, open) => {
-  const list = servers().filter((s) => s.url !== url); list.unshift({ url });
-  saveCfg({ server: url, servers: list.slice(0, 12) });
-  openServer(open && open.startsWith(url) ? open : url); return true;
+function remember(url) { const list = servers().filter((s) => s.url !== url); list.unshift({ url }); saveCfg({ server: url, servers: list.slice(0, 12) }); }
+ipcMain.handle('jd:use', async (e, url, open) => {
+  const path0 = open && open.startsWith(url) ? open.slice(url.length) : '';
+  url = await secureUrl(url); remember(url);
+  openServer(url + path0); return true;
 });
 ipcMain.handle('jd:saved', () => servers());
 // TV-box mode: always full screen, and open when the computer starts (for a Mac mini / mini PC at a TV)

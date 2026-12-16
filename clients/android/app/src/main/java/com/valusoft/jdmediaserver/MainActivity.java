@@ -13,7 +13,9 @@ import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.net.http.SslError;
 import android.webkit.JavascriptInterface;
+import android.webkit.SslErrorHandler;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -28,6 +30,10 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.X509TrustManager;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
@@ -87,6 +93,10 @@ public class MainActivity extends Activity {
                 openExternal(u);
                 return true;
             }
+            // your own JD server's home-network https uses its own certificate: accept it for your saved servers only
+            @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError err) {
+                if (ownOrigin(err.getUrl())) h.proceed(); else h.cancel();
+            }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (r.isForMainFrame() && !r.getUrl().toString().startsWith("file:"))
                     setup("Couldn’t reach " + prefs.getString("server", "the server") + ". Is it on, and is this device on the same network?");
@@ -102,7 +112,25 @@ public class MainActivity extends Activity {
             }
         });
         String srv = prefs.getString("server", "");
-        if (srv.isEmpty()) setup(""); else web.loadUrl(srv);
+        if (srv.isEmpty()) setup(""); else new Thread(() -> { String u = secure(srv); if (!u.equals(srv)) remember(u); runOnUiThread(() -> web.loadUrl(u)); }).start();
+    }
+    private static String origin(String u) { try { Uri x = Uri.parse(u); return x.getScheme() + "://" + x.getHost() + ":" + x.getPort(); } catch (Exception e) { return ""; } }
+    private boolean ownOrigin(String u) {
+        String o = origin(u);
+        try { JSONArray l = new JSONArray(prefs.getString("servers", "[]")); for (int i = 0; i < l.length(); i++) if (origin(l.getJSONObject(i).optString("url")).equals(o)) return true; } catch (Exception ignored) {}
+        return origin(prefs.getString("server", "")).equals(o);
+    }
+    /** Streamed games and voice chat need https: at home JD also answers on https://<server>:8443. */
+    private String secure(String url) {
+        try { Uri x = Uri.parse(url); if (!"http".equals(x.getScheme())) return url; String s = "https://" + x.getHost() + ":8443"; return check(s, 2500) != null ? s : url; } catch (Exception e) { return url; }
+    }
+    private void remember(String u) {
+        try {
+            JSONArray old = new JSONArray(prefs.getString("servers", "[]")), list = new JSONArray();
+            list.put(new JSONObject().put("url", u));
+            for (int i = 0; i < old.length() && list.length() < 12; i++) if (!old.getJSONObject(i).optString("url").equals(u)) list.put(old.getJSONObject(i));
+            prefs.edit().putString("server", u).putString("servers", list.toString()).apply();
+        } catch (Exception ignored) {}
     }
 
     private boolean known(String u) {
@@ -200,15 +228,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void use(String url) { use(url, ""); }
         /** Remember this server (yours, or one you were invited to) and open it — or the lobby link you pasted. */
         @JavascriptInterface public void use(String url, String open) {
-            String u = url.replaceAll("/+$", "");
-            try {
-                JSONArray old = new JSONArray(prefs.getString("servers", "[]")), list = new JSONArray();
-                list.put(new JSONObject().put("url", u));
-                for (int i = 0; i < old.length() && list.length() < 12; i++) if (!old.getJSONObject(i).optString("url").equals(u)) list.put(old.getJSONObject(i));
-                prefs.edit().putString("server", u).putString("servers", list.toString()).apply();
-            } catch (Exception ignored) {}
-            final String target = open != null && open.startsWith(u) ? open : u;
-            runOnUiThread(() -> web.loadUrl(target));
+            final String u0 = url.replaceAll("/+$", "");
+            final String rest = open != null && open.startsWith(u0) ? open.substring(u0.length()) : "";
+            new Thread(() -> { String u = secure(u0); remember(u); runOnUiThread(() -> web.loadUrl(u + rest)); }).start();
         }
         @JavascriptInterface public String saved() { return prefs.getString("servers", "[]"); }
         @JavascriptInterface public String forget(String url) {
@@ -219,6 +241,15 @@ public class MainActivity extends Activity {
     private JSONObject check(String base, int timeout) {
         try {
             HttpURLConnection c = (HttpURLConnection) new URL(base.replaceAll("/+$", "") + "/api/core/profiles").openConnection();
+            if (c instanceof HttpsURLConnection && base.matches("^https://(10\\.|192\\.168\\.|172\\.(1[6-9]|2\\d|3[01])\\.).*")) {   // home server's own certificate
+                SSLContext sc = SSLContext.getInstance("TLS");
+                sc.init(null, new TrustManager[]{ new X509TrustManager() {
+                    public void checkClientTrusted(java.security.cert.X509Certificate[] a, String b) {}
+                    public void checkServerTrusted(java.security.cert.X509Certificate[] a, String b) {}
+                    public java.security.cert.X509Certificate[] getAcceptedIssuers() { return new java.security.cert.X509Certificate[0]; } } }, null);
+                ((HttpsURLConnection) c).setSSLSocketFactory(sc.getSocketFactory());
+                ((HttpsURLConnection) c).setHostnameVerifier((h, ss) -> true);
+            }
             c.setConnectTimeout(timeout); c.setReadTimeout(timeout); c.setRequestProperty("User-Agent", "JD-App");
             if (c.getResponseCode() != 200) return null;
             InputStream in = c.getInputStream(); ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] buf = new byte[4096]; int n;

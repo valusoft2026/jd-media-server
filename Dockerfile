@@ -8,7 +8,7 @@ WORKDIR /app
 # Video tools: ffmpeg (thumbnails, conversion, Live TV), rclone (cloud), heif-convert (iPhone photos),
 # VAAPI drivers (Radeon / Intel graphics cards for video conversion), Chromium (runs games on the server for streamed play)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ffmpeg rclone libheif-examples mesa-va-drivers intel-media-va-driver ca-certificates \
+      ffmpeg rclone openssl libheif-examples mesa-va-drivers intel-media-va-driver ca-certificates \
       chromium fonts-dejavu-core libgl1-mesa-dri libegl1 libgbm1 mesa-vulkan-drivers \
  && rm -rf /var/lib/apt/lists/*
 
