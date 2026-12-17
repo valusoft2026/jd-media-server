@@ -149,7 +149,8 @@ function sendArt(g, kind, res) {
   const file = kind === 'snap' ? g.art_snap : kind === 'title' ? g.art_title : g.art || g.art_box;
   if (file && fs.existsSync(file)) return res.sendFile(file, { dotfiles: 'allow', maxAge: '1d' });
   if (kind !== 'box') return res.status(404).end();
-  res.type('image/svg+xml').set('Cache-Control', 'max-age=600').send(art.generated(g, BY_ID[g.system]));
+  res.type('image/svg+xml').set('Cache-Control', 'no-cache')   // a stand-in: the real cover may arrive any minute
+    .send(art.generated(g, BY_ID[g.system]));
 }
 r.get('/games/:id/art', (req, res) => {
   const g = getGame(req.params.id);

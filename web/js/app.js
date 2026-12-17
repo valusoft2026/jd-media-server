@@ -309,8 +309,9 @@ let JD_THEMES = [];
 
   // ================= SYSTEMS / CATEGORIES =================
   function sysBadge(s) {
-    if (s.mode === 'native') return `<span class="badge native">JD PLAYER APP</span>`;
+    if (s.mode === 'native' && !s.stream) return `<span class="badge native">JD PLAYER APP</span>`;
     if (s.bios && !s.bios.ok) return `<span class="badge warn">NEEDS BIOS</span>`;
+    if (s.stream) return `<span class="badge native">STREAMS FROM SERVER</span>`;
     if (s.threads && !window.crossOriginIsolated) return `<span class="badge warn">NEEDS HTTPS</span>`;
     return `<span class="badge ok">READY</span>`;
   }
@@ -468,7 +469,7 @@ let JD_THEMES = [];
     if (!s.games) {
       setCrumbs([['Arcade', '#/arcade'], [s.name, '']]);
       if (location.hash !== _h) return; view.innerHTML = `<div class="empty-state" style="margin-top:30px"><h2>No ${esc(s.name)} games yet</h2>
-        <p>${s.mode === 'native' ? `${esc(s.name)} runs in the JD Player app (${esc(s.native)}) — coming next. Add games now so they’re ready.` : `Drop them into the <b>${esc(s.folder)}</b> folder of your games folder, or here.`}</p>
+        <p>${s.mode === 'native' && s.stream ? `${esc(s.name)} games run on the server and stream here. Drop them into the <b>${esc(s.folder)}</b> folder of your games folder, or here.` : s.mode === 'native' ? `${esc(s.name)} runs in the JD Player app (${esc(s.native)}) — coming next. Add games now so they’re ready.` : `Drop them into the <b>${esc(s.folder)}</b> folder of your games folder, or here.`}</p>
         <div class="actions" style="justify-content:center"><button class="btn primary nav" id="emptyAdd">${icon(I.upload)}Add ${esc(s.name)} games</button></div></div>`;
       $('#emptyAdd').onclick = () => { uploadSystem = id; $('#file').click(); };
       $('#emptyAdd').focus();
