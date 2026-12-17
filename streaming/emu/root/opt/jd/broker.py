@@ -38,6 +38,8 @@ def session_env():
                 if not best or score > best[0]: best = (score, env)
         except Exception: pass
     env = best[1] if best else {'DISPLAY': ':1'}
+    xa = xauthority(env)
+    if xa: env['XAUTHORITY'] = xa
     for k, v in os.environ.items():
         if k.startswith(('MESA_', 'RADV_', 'VK_', 'XENIA_')): env[k] = v
     env.update(HOME='/config', USER='abc')
@@ -53,6 +55,29 @@ def install_firmware(log):
                        preexec_fn=lambda: (os.setgid(GID), os.setuid(UID)), stdout=log, stderr=subprocess.STDOUT, timeout=900)
         print('[broker] PS3 system software ' + ('installed' if ps3_firmware_ready() else 'did NOT install — see rpcs3-last.log'), flush=True)
     fw['thread'] = threading.Thread(target=run, daemon=True); fw['thread'].start()
+
+def xauthority(env):
+    """The X display's login cookie, so the emulator may draw on the stream's screen (copied where the player user can read it)."""
+    cands = []
+    if env.get('XAUTHORITY'): cands.append(env['XAUTHORITY'])
+    for pid in filter(str.isdigit, os.listdir('/proc')):
+        try:
+            args = open(f'/proc/{pid}/cmdline', 'rb').read().split(b'\0')
+            if b'-auth' in args: cands.append(args[args.index(b'-auth') + 1].decode())
+            for x in open(f'/proc/{pid}/environ', 'rb').read().split(b'\0'):
+                if x.startswith(b'XAUTHORITY='): cands.append(x.split(b'=', 1)[1].decode())
+        except Exception: pass
+    cands += ['/config/.Xauthority', '/root/.Xauthority', '/tmp/.Xauthority']
+    for c in cands:
+        if c and os.path.isfile(c) and os.path.getsize(c) > 0:
+            dst = '/config/.jd-xauth'
+            try:
+                if c != dst:
+                    with open(c, 'rb') as f, open(dst, 'wb') as g: g.write(f.read())
+                    os.chown(dst, UID, GID); os.chmod(dst, 0o600)
+                return dst
+            except Exception: return c
+    return None
 
 def stop():
     p = state['proc']
