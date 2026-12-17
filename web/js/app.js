@@ -888,6 +888,7 @@ let JD_THEMES = [];
     if (!S.systems.length) await loadSystems();
     const ps2 = isAdmin() && S.byId.ps2?.stream ? await api('/api/stream/ps2/bios').catch(() => null) : null;
     const streams = isAdmin() ? await api('/api/stream').catch(() => []) : [];
+    const igdb = isAdmin() ? await api('/api/arcade/igdb').catch(() => null) : null;
     S.cache.master = loc.master;
     if (!S.systems.length) await loadSystems();
     const groups = {};
@@ -930,6 +931,14 @@ let JD_THEMES = [];
         <div class="field"><button class="btn small nav" id="scrapeNew">Look up new games</button><button class="btn small nav" id="scrapeAll">Refresh everything</button></div>
         <div class="tip" id="scrapeState" style="margin-top:6px"></div></div>
 
+      ${admin && igdb ? `<div class="panel"><h3>Covers &amp; game info: IGDB ${igdb.clientId && igdb.hasSecret ? '<span class="state ok">ON</span>' : ''}</h3>
+        <div class="tip">Covers, screenshots and details for every console — especially newer ones (Xbox 360, PS3) the free cover sets barely cover. Free:</div>
+        <ol class="steps"><li>Go to <b>dev.twitch.tv/console</b> and sign in (a free Twitch account; turn on two-factor if it asks).</li>
+          <li><b>Register Your Application</b>: any name (e.g. “JD Media Server”), OAuth Redirect URL <code>http://localhost</code>, Category <b>Application Integration</b>, Client Type <b>Confidential</b>.</li>
+          <li>Open it, copy the <b>Client ID</b>, press <b>New Secret</b> and copy the <b>Client Secret</b>. Paste both here.</li></ol>
+        <div class="field"><input class="inp nav" id="igId" placeholder="Client ID" value="${esc(igdb.clientId)}"></div>
+        <div class="field"><input class="inp nav" id="igSec" type="password" placeholder="${igdb.hasSecret ? 'Client Secret (saved — leave empty to keep)' : 'Client Secret'}"><button class="btn small primary nav" id="igSave">Save &amp; test</button></div>
+        <div class="tip">Data and images from <b>IGDB.com</b>.</div></div>` : ''}
       <div class="panel"><h3>BIOS files</h3>
         <div class="tip" style="margin-bottom:10px">A few systems need a BIOS from your own console. They live in <code>_JD/bios</code>. BIOS files inside Pi images and RetroPie / Batocera folders you add are picked up automatically, including PS2 BIOS files and the PS3 system software (found by what's inside them, whatever they're named). Scanning your games also picks up any <code>bios</code> folder inside your game folders.</div>
         ${admin ? `<div class="field" style="margin-bottom:10px"><button class="btn small primary nav" id="biosScan">${icon(I.folder)}Find BIOS files in a folder…</button><span class="tip">A Pi image's BIOS folder, an extracted image, or a folder on your NAS (SMB shares mounted on the server show up as network drives).</span></div>` : ''}
@@ -956,6 +965,7 @@ let JD_THEMES = [];
       settingsPage('games');
     });
     $$('[data-ps2bios]').forEach((b) => b.onclick = async () => { try { const r = await api('/api/stream/ps2/bios', { method: 'PUT', body: JSON.stringify({ file: b.dataset.ps2bios }) }); toast(`PS2 BIOS set: ${esc(r.version)} ${esc(r.region)}`); settingsPage('games'); } catch (e) { toast(esc(e.message), 7000); } });
+    if ($('#igSave')) $('#igSave').onclick = async () => { try { const r = await api('/api/arcade/igdb', { method: 'PUT', body: JSON.stringify({ clientId: $('#igId').value.trim(), clientSecret: $('#igSec').value.trim() }) }); toast(r.off ? 'IGDB turned off' : `IGDB works (found “${esc(r.test)}”) — fetching missing covers now`, 6000); settingsPage('games'); } catch (e) { toast(esc(e.message), 7000); } };
     if ($('#ps2Up2')) $('#ps2Up2').onclick = () => { const f = $('#ps2File') || Object.assign(document.createElement('input'), { type: 'file', accept: '.bin' }); f.onchange = async () => { const file = f.files[0]; if (!file) return; const r = await fetch(`/api/stream/ps2/bios/upload?name=${encodeURIComponent(file.name)}`, { method: 'PUT', body: file }); const j = await r.json(); toast(r.ok ? `Added ${esc(j.file)} (${esc(j.version)} ${esc(j.region)})` : esc(j.error), 6000); settingsPage('games'); }; f.click(); };
     if ($('#ps2Up')) $('#ps2Up').onclick = () => { const f = $('#ps2File'); f.onchange = async () => { const file = f.files[0]; if (!file) return; const r = await fetch(`/api/stream/ps2/bios/upload?name=${encodeURIComponent(file.name)}`, { method: 'PUT', body: file }); const j = await r.json(); toast(r.ok ? `Added ${esc(j.file)} (${esc(j.version)} ${esc(j.region)})` : esc(j.error), 6000); settingsPage('games'); }; f.click(); };
     $('#rescan').onclick = async () => { await api('/api/arcade/scan', { method: 'POST', body: '{}' }); toast('Scanning…'); waitScan(); };

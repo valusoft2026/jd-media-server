@@ -115,7 +115,7 @@ async function scrapeOne(g, opts = {}) {
     if (!crc) { try { crc = await romCrc(g); } catch {} }
     rec = (crc && gdb.byCrc.get(crc)) || gdb.byRom.get(base.toLowerCase()) || gdb.byName.get(base.toLowerCase()) || gdb.byTitle.get(normTitle(base)) || gdb.byTitle.get(normTitle(g.title)) || null;
   }
-  const extra = rec && gdb ? gdb.extra.get(normTitle(rec.name)) || {} : {};
+  const extra = { ...(rec && gdb ? gdb.extra.get(normTitle(rec.name)) || {} : {}) };
   const canon = rec ? rec.name : null;
   const edited = g.edited ? JSON.parse(g.edited) : {};
   // artwork
@@ -139,6 +139,16 @@ async function scrapeOne(g, opts = {}) {
     title = title || take(es.marquee, 'title');
     if (es.desc && !g.description) db.prepare('UPDATE games SET description = ? WHERE id = ?').run(es.desc.slice(0, 4000), g.id);
   }
+  // IGDB (if its keys are set): cover, screenshot and details when the libretro sets don't have them
+  let ig = null;
+  if (internetOn() && !ARCADE.has(g.system) && (!box || !rec) && require('./igdb').enabled()) {
+    try {
+      ig = require('./igdb').details(await require('./igdb').find(g.title, g.system));
+      if (ig && !box && ig.cover) box = await saveImage(ig.cover, path.join(dir, `${key}.box.png`));
+      if (ig && !snap && ig.snap) snap = await saveImage(ig.snap, path.join(dir, `${key}.snap.png`));
+      if (ig?.summary && !g.description) db.prepare('UPDATE games SET description = ? WHERE id = ? AND (description IS NULL OR description = \'\')').run(ig.summary.slice(0, 4000), g.id);
+    } catch (e) { if (!state.error) state.error = e.message; }
+  }
   // still no cover (libretro has very few for newer consoles like Xbox 360 / PS3): the game's Wikipedia page picture
   if (!box && internetOn() && !ARCADE.has(g.system)) { try { box = await wikiCover(g, sys, path.join(dir, `${key}.box.png`)); } catch {} }
   // arcade games: show the real name instead of the short ROM name
@@ -147,14 +157,24 @@ async function scrapeOne(g, opts = {}) {
     db.prepare('UPDATE games SET title = ?, sort_title = ? WHERE id = ?').run(nice, nice.toLowerCase().replace(/^(the|a|an)\s+/, ''), g.id);
   }
   const pick = (k, v) => (edited[k] !== undefined ? edited[k] : v);
+  if (ig) for (const k of ['year', 'developer', 'genre', 'players']) if (!rec?.[k] && !extra[k] && ig[k]) extra[k] = ig[k];
+  if (ig?.publisher && !rec?.publisher) extra.publisher = ig.publisher;
   db.prepare(`UPDATE games SET canon = ?, rom_crc = ?, year = ?, developer = ?, publisher = ?, genre = ?, players = ?,
       art_box = COALESCE(?, art_box), art_snap = COALESCE(?, art_snap), art_title = COALESCE(?, art_title), scraped_at = ? WHERE id = ?`)
-    .run(canon, crc || null, pick('year', rec?.year || extra.year || es?.year || null), pick('developer', rec?.developer || extra.developer || es?.developer || null), rec?.publisher || es?.publisher || null,
+    .run(canon, crc || null, pick('year', rec?.year || extra.year || es?.year || null), pick('developer', rec?.developer || extra.developer || es?.developer || null), rec?.publisher || extra.publisher || es?.publisher || null,
       pick('genre', rec?.genre || extra.genre || es?.genre || null), pick('players', rec?.players || extra.players || es?.players || null), box, snap, title, Date.now(), g.id);
   if (rec) state.matched++;
   if (box) state.art++;
 }
 
+async function saveImage(url, dest) {
+  if (fs.existsSync(dest)) return dest;
+  const b = await get(url);
+  if (!b || b.length < 500) return null;
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  await require('sharp')(b).png().toFile(dest);
+  return dest;
+}
 // Cover from Wikipedia: search "<title> <console> video game", take the article's main picture (the box art on game pages).
 const WIKI_UA = { 'User-Agent': 'JD-Media-Server/1.0 (https://github.com/valusoft2026/jd-media-server)' };
 const words = (t) => t.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w.length > 1 && !['the', 'of', 'and', 'video', 'game'].includes(w));

@@ -266,6 +266,23 @@ r.put('/upload', (req, res) => {
 });
 r.post('/upload/done', (req, res) => { scanner.scan(config.master).then(() => scraper.run()); res.json({ ok: true }); });
 
+// ---- IGDB keys (admin) ----
+r.get('/igdb', requireAdmin, (req, res) => { const k = getSetting('igdb', null); res.json({ clientId: k?.clientId || '', hasSecret: !!k?.clientSecret }); });
+r.put('/igdb', requireAdmin, json, async (req, res) => {
+  const old = getSetting('igdb', null) || {};
+  const clientId = String(req.body?.clientId || '').trim(), clientSecret = String(req.body?.clientSecret || '').trim() || old.clientSecret || '';
+  if (!clientId) { setSetting('igdb', null); return res.json({ ok: true, off: true }); }
+  setSetting('igdb', { clientId, clientSecret });
+  try {
+    const name = await require('./igdb').test();
+    if (!name) return res.status(400).json({ error: 'IGDB answered but found nothing — check the keys' });
+    // games that never got a cover get another look now
+    db.prepare('UPDATE games SET scraped_at = NULL WHERE art_box IS NULL').run();
+    scraper.run();
+    res.json({ ok: true, test: name });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
 // ---- BIOS ----
 // "Find BIOS files": look through a folder you pick (a Pi image, an extracted image, a NAS share) and copy in any BIOS JD knows
 r.post('/bios/scan', requireAdmin, json, (req, res) => {
