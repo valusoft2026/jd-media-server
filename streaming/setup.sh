@@ -74,12 +74,13 @@ echo "Games:      $GAMES_HOST  (read-only)"
 echo "Graphics:   $DRINODE ($GPU_VENDOR $GPU_ID)"
 echo "Consoles:   PS2${PROFILES:+, $PROFILES}"
 echo "JD data:    $JD_DATA"
-# NVIDIA: the consoles need Docker's NVIDIA support (drawing + NVENC video encoding); AMD/Intel use /dev/dri as is
+# NVIDIA: the consoles need Docker's NVIDIA support (drawing + NVENC video encoding), and only NVIDIA's Vulkan driver
+# is offered so the processor's built-in graphics is never picked; AMD/Intel use /dev/dri as is
 if [ "$GPU_VENDOR" = nvidia ]; then
   docker info 2>/dev/null | grep -qi nvidia || { echo "NVIDIA card found, but Docker can't use it yet. Install the NVIDIA driver and the NVIDIA Container Toolkit first, then run setup.sh again."; exit 1; }
   { echo "# made by setup.sh for the NVIDIA card — deleted again if you go back to AMD/Intel"; echo "services:"
     for svc in jd-pcsx2 jd-xenia jd-rpcs3; do
-      printf '  %s:\n    environment:\n      - NVIDIA_DRIVER_CAPABILITIES=all\n      - NVIDIA_VISIBLE_DEVICES=all\n    deploy:\n      resources:\n        reservations:\n          devices:\n            - driver: nvidia\n              count: all\n              capabilities: [gpu, video, graphics, compute, utility]\n' "$svc"
+      printf '  %s:\n    environment:\n      - NVIDIA_DRIVER_CAPABILITIES=all\n      - NVIDIA_VISIBLE_DEVICES=all\n      - VK_DRIVER_FILES=/etc/vulkan/icd.d/nvidia_icd.json\n      - VK_ICD_FILENAMES=/etc/vulkan/icd.d/nvidia_icd.json\n      - __GLX_VENDOR_LIBRARY_NAME=nvidia\n    deploy:\n      resources:\n        reservations:\n          devices:\n            - driver: nvidia\n              count: all\n              capabilities: [gpu, video, graphics, compute, utility]\n' "$svc"
     done; } > docker-compose.override.yml
 else
   rm -f docker-compose.override.yml
