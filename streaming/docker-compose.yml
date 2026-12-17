@@ -34,6 +34,8 @@ services:
       - ./pcsx2-config:/config
       - ${JD_DATA}/streaming/ps2-inis:/config/.config/PCSX2/inis   # JD's PS2 BIOS picker writes PCSX2.ini here
       - ${GAMES_HOST}:/games:ro        # same games JD sees, read-only
+      - /media:/games/_JD/ext/media:ro,rslave   # game locations JD links from other drives (same paths as in JD)
+      - /mnt:/games/_JD/ext/mnt:ro,rslave
     networks: [jd]
 
   # Xbox 360 (Xenia Canary) — only starts with:  docker compose --profile x360 up -d
@@ -68,6 +70,8 @@ services:
     volumes:
       - ./xenia-config:/config
       - ${GAMES_HOST}:/games:ro
+      - /media:/games/_JD/ext/media:ro,rslave   # game locations JD links from other drives (same paths as in JD)
+      - /mnt:/games/_JD/ext/mnt:ro,rslave
     networks: [jd]
 
   # PlayStation 3 (RPCS3) — only starts with:  docker compose --profile ps3 up -d
@@ -103,6 +107,8 @@ services:
     volumes:
       - ./rpcs3-config:/config
       - ${GAMES_HOST}:/games:ro
+      - /media:/games/_JD/ext/media:ro,rslave   # game locations JD links from other drives (same paths as in JD)
+      - /mnt:/games/_JD/ext/mnt:ro,rslave
     networks: [jd]
 
 networks:

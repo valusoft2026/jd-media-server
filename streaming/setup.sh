@@ -40,9 +40,11 @@ ENV
 chmod 600 .env
 
 # What JD needs to reach the container (JD reads it; nothing else can)
+# games linked from other drives (/media, /mnt) are visible to the consoles read-only under _JD/ext
+mkdir -p "$GAMES_HOST/_JD/ext/media" "$GAMES_HOST/_JD/ext/mnt"
 mkdir -p "$JD_DATA/streaming/ps2-inis"
 cat > "$JD_DATA/streaming/ps2.json" <<JSON
-{ "host": "jd-pcsx2", "http": 3000, "broker": 8000, "secret": "$BROKER_SECRET", "password": "$STREAM_PASSWORD", "romRoot": "/games" }
+{ "host": "jd-pcsx2", "http": 3000, "broker": 8000, "secret": "$BROKER_SECRET", "password": "$STREAM_PASSWORD", "romRoot": "/games", "ext": true }
 JSON
 chmod 600 "$JD_DATA/streaming/ps2.json"
 chown -R 1000:1000 "$JD_DATA/streaming/ps2-inis"
@@ -55,7 +57,7 @@ chown -R 1000:1000 pcsx2-config
 for p in x360 ps3; do
   case ",$PROFILES," in *",$p,"*) ;; *) continue ;; esac
   host=$([ $p = x360 ] && echo jd-xenia || echo jd-rpcs3); dir=$([ $p = x360 ] && echo xenia-config || echo rpcs3-config)
-  printf '{ "host": "%s", "http": 3000, "broker": 8000, "secret": "%s", "password": "%s", "romRoot": "/games" }\n' "$host" "$BROKER_SECRET" "$STREAM_PASSWORD" > "$JD_DATA/streaming/$p.json"
+  printf '{ "host": "%s", "http": 3000, "broker": 8000, "secret": "%s", "password": "%s", "romRoot": "/games", "ext": true }\n' "$host" "$BROKER_SECRET" "$STREAM_PASSWORD" > "$JD_DATA/streaming/$p.json"
   chmod 600 "$JD_DATA/streaming/$p.json"
   mkdir -p $dir/.XDG && chmod 700 $dir/.XDG && chown -R 1000:1000 $dir
 done

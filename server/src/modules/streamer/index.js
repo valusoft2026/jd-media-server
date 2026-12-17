@@ -248,10 +248,17 @@ r.post('/:p/launch', json, async (req, res) => {
   }
   let real;
   try { real = fs.realpathSync(g.path); } catch { return fail(res, 404, 'The game file is missing'); }
-  if (!real.startsWith(c.romRoot + '/')) return fail(res, 400, `${c.name} games must be inside JD's games folder to stream (this one is linked from ${path.dirname(real)})`);
+  // the console containers see JD's games folder at the same path, and (setup.sh "ext") the drives JD links
+  // games from (/media, /mnt) read-only under games/_JD/ext
+  let target = real;
+  const viaHost = real.replace(/^\/host(?=\/(media|mnt)\/)/, '');
+  if (!real.startsWith(c.romRoot + '/')) {
+    if (c.ext && /^\/(media|mnt)\//.test(viaHost)) target = c.romRoot + '/_JD/ext' + viaHost;
+    else return fail(res, 400, `${c.name} can only stream games from JD's games folder or drives under /media and /mnt (this one is in ${path.dirname(real)}) — run streaming/setup.sh again so the consoles can see linked drives`);
+  }
   const cur = sessions.get(c.id);
   if (cur && cur.owner !== req.user.id && req.user.role !== 'admin') return fail(res, 409, `${cur.ownerName} is playing ${cur.title} on the ${c.name} right now`);
-  const b = await broker(c, 'POST', '/launch', { rom_path: real }).catch((e) => ({ status: 502, body: { error: e.message } }));
+  const b = await broker(c, 'POST', '/launch', { rom_path: target }).catch((e) => ({ status: 502, body: { error: e.message } }));
   if (b.status !== 200) return fail(res, 502, `The ${c.name} container refused: ${b.body?.error || b.status}`);
   endSession(c.id);
   const s = { sid: crypto.randomBytes(16).toString('hex'), platform: c.id, owner: req.user.id, ownerName: req.user.name, users: new Set([req.user.id]), slots: new Map([[req.user.id, 1]]), names: new Map([[req.user.id, req.user.name]]),
