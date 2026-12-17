@@ -258,6 +258,7 @@ r.post('/:p/launch', json, async (req, res) => {
   }
   const cur = sessions.get(c.id);
   if (cur && cur.owner !== req.user.id && req.user.role !== 'admin') return fail(res, 409, `${cur.ownerName} is playing ${cur.title} on the ${c.name} right now`);
+  if (c.id === 'ps2') { try { syncPs2Bios(chosenBios()); } catch (e) { console.warn('[stream] ps2 BIOS copy:', e.message); } }
   const b = await broker(c, 'POST', '/launch', { rom_path: target }).catch((e) => ({ status: 502, body: { error: e.message } }));
   if (b.status !== 200) return fail(res, 502, `The ${c.name} container refused: ${b.body?.error || b.status}`);
   endSession(c.id);
@@ -319,6 +320,17 @@ r.get('/:p/status', async (req, res) => {
     container: b?.body ? { running: b.body.active, game: b.body.rom_name, gaveUp: b.body.relaunch_abandoned } : null });
 });
 
+// PCSX2 writes its clock/settings file (.MEC/.NVM) next to the BIOS, and the games folder is read-only in the
+// container: so the chosen BIOS is copied into PCSX2's own settings folder (writable, shared through ps2-inis/bios)
+function syncPs2Bios(file) {
+  const own = path.join(DIR, 'ps2-inis', 'bios');
+  fs.mkdirSync(own, { recursive: true });
+  for (const f of fs.readdirSync(own)) if (/\.bin$/i.test(f) && f !== file) fs.rmSync(path.join(own, f), { force: true });
+  if (!fs.existsSync(path.join(own, file))) fs.copyFileSync(path.join(config.dirs.bios, file), path.join(own, file));
+  try { fs.chownSync(own, 1000, 1000); for (const f of fs.readdirSync(own)) fs.chownSync(path.join(own, f), 1000, 1000); } catch {}
+  setIni({ UI: { SettingsVersion: '1', SetupWizardIncomplete: 'false', StartFullscreen: 'true', HideMouseCursor: 'true', ConfirmShutdown: 'false' },
+    Folders: { Bios: '/config/.config/PCSX2/inis/bios' }, Filenames: { BIOS: file } });
+}
 // ---- PS2 BIOS picker (admin) ----
 r.get('/ps2/bios', auth.requireAdmin, (req, res) => res.json({ chosen: chosenBios(), files: ps2BiosList() }));
 r.put('/ps2/bios', auth.requireAdmin, json, async (req, res) => {
@@ -326,10 +338,7 @@ r.put('/ps2/bios', auth.requireAdmin, json, async (req, res) => {
   if (!c) return fail(res, 404, 'PS2 streaming isn\'t set up');
   const pick = ps2BiosList().find((b) => b.file === req.body?.file);
   if (!pick) return fail(res, 400, 'Not a PS2 BIOS in the BIOS folder');
-  const biosDir = config.dirs.bios.startsWith(c.romRoot + '/') ? config.dirs.bios : null;
-  if (!biosDir) return fail(res, 400, 'The BIOS folder must be inside the games folder');
-  setIni({ UI: { SettingsVersion: '1', SetupWizardIncomplete: 'false', StartFullscreen: 'true', HideMouseCursor: 'true', ConfirmShutdown: 'false' },
-    Folders: { Bios: biosDir }, Filenames: { BIOS: pick.file } });
+  syncPs2Bios(pick.file);
   if (!sessions.get('ps2')) await broker(c, 'DELETE', '/launch').catch(() => {}); // restart PCSX2's idle screen so it reads the new setting
   console.log(`[stream] ps2: BIOS set to ${pick.file} (${pick.version} ${pick.region})`);
   res.json({ ok: true, ...pick });
@@ -344,4 +353,4 @@ r.put('/ps2/bios/upload', auth.requireAdmin, express.raw({ type: () => true, lim
 });
 
 const sessionsInfo = () => [...sessions.values()].map((s) => ({ platform: s.platform, title: s.title, by: s.ownerName, players: [...s.users].map((u) => `${s.names.get(u)}${s.slots.get(u) ? ' (P' + s.slots.get(u) + ')' : ' (watching)'}`), mins: Math.round((Date.now() - s.started) / 60000), connections: s.sockets.size }));
-module.exports = { router: r, proxy, upgrade, platformFor, ps2BiosInfo, ps2BiosList, sessionsInfo };
+module.exports = { router: r, proxy, upgrade, platformFor, ps2BiosInfo, ps2BiosList, syncPs2Bios, sessionsInfo };

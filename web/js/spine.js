@@ -106,7 +106,9 @@
       const a = e.target.closest('.sp-i'); if (!a) return;
       const sec = a.closest('.sp-sec');
       if (sec) setOpen(sec.dataset.s);
-      if (e.target.closest('.sp-k')) a.blur();
+      // a mouse/touch click goes to the page: let go of focus so the menu folds away when the pointer leaves
+      // (remote/keyboard selection keeps focus here so its sub-items can be reached)
+      if (e.target.closest('.sp-k') || e.detail > 0) { (e.target.closest('a') || a).blur(); if (!el.matches(':hover')) expand(false); }
     });
     // clicking a link inside closes the spine on touch screens
     el.addEventListener('click', (e) => { if (e.target.closest('.sp-k') && matchMedia('(hover: none)').matches) expand(false); });
