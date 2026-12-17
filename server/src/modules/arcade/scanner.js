@@ -163,7 +163,12 @@ async function scan(onlyRoot, opts = {}) {
           }
           // arcade BIOS / system sets (neogeo.zip, pgm.zip…) stay in the folder for the emulator but aren't games
           if ((system === 'arcade' || system === 'mame') && ARCADE_BIOS.has(path.basename(abs).toLowerCase().replace(/\.(zip|7z)$/, ''))) continue;
-          const t = parseTitle(it.name);
+          // PS3 disc folders: the game is …/<Game>/PS3_GAME/USRDIR/EBOOT.BIN (named after <Game>); other files in it aren't games
+          let t;
+          if (system === 'ps3' && /[\\/]PS3_GAME[\\/]/i.test(abs)) {
+            if (!/[\\/]PS3_GAME[\\/]USRDIR[\\/]EBOOT\.BIN$/i.test(abs)) continue;
+            t = parseTitle(path.basename(path.resolve(dir, '..', '..')));
+          } else t = parseTitle(it.name);
           rows.push({ abs, root, dir, system, st, t, it, existing });
         }
       }, offline);

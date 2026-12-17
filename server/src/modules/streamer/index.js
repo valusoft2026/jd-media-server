@@ -16,7 +16,7 @@ const { db } = require('../../core/db');
 const auth = require('../../core/auth');
 
 const DIR = path.join(config.DATA, 'streaming');
-const PLATFORMS = { ps2: { system: 'ps2', name: 'PlayStation 2' } };
+const PLATFORMS = { ps2: { system: 'ps2', name: 'PlayStation 2' }, x360: { system: 'x360', name: 'Xbox 360' }, ps3: { system: 'ps3', name: 'PlayStation 3' } };
 const BY_SYSTEM = Object.fromEntries(Object.entries(PLATFORMS).map(([id, p]) => [p.system, id]));
 const COOKIE_HOURS = 12;
 
@@ -230,7 +230,7 @@ r.get('/', async (req, res) => {
     if (!c) { out.push({ id, name: PLATFORMS[id].name, ready: false }); continue; }
     const h = await broker(c, 'GET', '/health', null, 2500).catch(() => null);
     const s = sessions.get(id);
-    out.push({ id, name: c.name, ready: h?.status === 200, bios: id === 'ps2' ? chosenBios() : undefined,
+    out.push({ id, name: c.name, ready: h?.status === 200, bios: id === 'ps2' ? chosenBios() : undefined, firmware: id === 'ps3' ? h?.body?.firmware || fs.existsSync(path.join(config.dirs.bios, 'PS3UPDAT.PUP')) : undefined,
       playing: s ? { title: s.title, gameId: s.gameId, by: s.ownerName, mine: s.owner === req.user.id, inIt: s.users.has(req.user.id) } : null });
   }
   res.json(out);
@@ -242,6 +242,10 @@ r.post('/:p/launch', json, async (req, res) => {
   const g = db.prepare('SELECT id, system, title, path FROM games WHERE id = ?').get(Number(req.body?.gameId));
   if (!g || g.system !== c.system) return fail(res, 400, `Pick a ${c.name} game`);
   if (c.id === 'ps2' && !chosenBios()) return fail(res, 400, 'Choose a PS2 BIOS first (Settings → Games → PlayStation 2 streaming)');
+  if (c.id === 'ps3' && !fs.existsSync(path.join(config.dirs.bios, 'PS3UPDAT.PUP'))) {
+    const h = await broker(c, 'GET', '/health', null, 2500).catch(() => null);
+    if (!h?.body?.firmware) return fail(res, 400, 'Add the PS3 system software first: download PS3UPDAT.PUP from playstation.com and put it in the BIOS folder (_JD/bios)');
+  }
   let real;
   try { real = fs.realpathSync(g.path); } catch { return fail(res, 404, 'The game file is missing'); }
   if (!real.startsWith(c.romRoot + '/')) return fail(res, 400, `${c.name} games must be inside JD's games folder to stream (this one is linked from ${path.dirname(real)})`);

@@ -1,4 +1,4 @@
-# JD Media Server — streamed consoles (Stage 0: PlayStation 2)
+# JD Media Server — streamed consoles: PlayStation 2, Xbox 360, PlayStation 3
 # A separate Docker project. It does not change JD's own docker-compose.yml.
 # Nothing here is published to the internet: no "ports:" — JD reaches it on JD's own Docker network.
 name: jd-streaming
@@ -34,6 +34,75 @@ services:
       - ./pcsx2-config:/config
       - ${JD_DATA}/streaming/ps2-inis:/config/.config/PCSX2/inis   # JD's PS2 BIOS picker writes PCSX2.ini here
       - ${GAMES_HOST}:/games:ro        # same games JD sees, read-only
+    networks: [jd]
+
+  # Xbox 360 (Xenia Canary) — only starts with:  docker compose --profile x360 up -d
+  jd-xenia:
+    build: { context: ./emu, args: { EMU: xenia } }
+    image: jd-streaming-xenia
+    container_name: jd-xenia
+    profiles: [x360]
+    restart: unless-stopped
+    shm_size: "2gb"
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/New_York
+      - BROKER_SECRET=${BROKER_SECRET}
+      - ROM_ROOT=/games
+      - CUSTOM_USER=jd
+      - PASSWORD=${STREAM_PASSWORD}
+      - PIXELFLUX_WAYLAND=false
+      - DRINODE=${DRINODE}
+      - DRI_NODE=${DRINODE}
+      - MESA_VK_DEVICE_SELECT=${GPU_ID}   # Vulkan on the Radeon VII, not the built-in graphics
+      - SELKIES_ENCODER=h264enc
+      - SELKIES_USE_CPU=false|locked
+      - HARDEN_DESKTOP=true
+      - SELKIES_ENABLE_CLIPBOARD=false
+      - SUBFOLDER=/stream/x360/
+    devices:
+      - /dev/dri:/dev/dri
+    volumes:
+      - ./xenia-config:/config
+      - ${GAMES_HOST}:/games:ro
+    networks: [jd]
+
+  # PlayStation 3 (RPCS3) — only starts with:  docker compose --profile ps3 up -d
+  jd-rpcs3:
+    build: { context: ./emu, args: { EMU: rpcs3 } }
+    image: jd-streaming-rpcs3
+    container_name: jd-rpcs3
+    profiles: [ps3]
+    restart: unless-stopped
+    shm_size: "2gb"
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/New_York
+      - BROKER_SECRET=${BROKER_SECRET}
+      - ROM_ROOT=/games
+      - CUSTOM_USER=jd
+      - PASSWORD=${STREAM_PASSWORD}
+      - PIXELFLUX_WAYLAND=false
+      - DRINODE=${DRINODE}
+      - DRI_NODE=${DRINODE}
+      - MESA_VK_DEVICE_SELECT=${GPU_ID}   # Vulkan on the Radeon VII, not the built-in graphics
+      - SELKIES_ENCODER=h264enc
+      - SELKIES_USE_CPU=false|locked
+      - HARDEN_DESKTOP=true
+      - SELKIES_ENABLE_CLIPBOARD=false
+      - SUBFOLDER=/stream/ps3/
+      - PS3_FIRMWARE=/games/_JD/bios/PS3UPDAT.PUP   # Sony's free PS3 system software, added by you
+    devices:
+      - /dev/dri:/dev/dri
+    volumes:
+      - ./rpcs3-config:/config
+      - ${GAMES_HOST}:/games:ro
     networks: [jd]
 
 networks:

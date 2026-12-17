@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Stage 0 · Milestone 1 — start the PS2 streaming container next to JD (JD itself is not touched).
+# Start JD's streamed consoles next to JD (JD itself is not touched).
+#   sudo ./setup.sh            → PlayStation 2
+#   sudo ./setup.sh x360 ps3   → also Xbox 360 and PlayStation 3 (each is built once, ~10 minutes)
 set -euo pipefail
 cd "$(dirname "$0")"
 JD=jd-media-center
@@ -16,9 +18,13 @@ JD_DATA=$(docker inspect $JD --format '{{range .Mounts}}{{if eq .Destination "/d
 RV=$(ls -l /dev/dri/by-path/ 2>/dev/null | awk '/0000:03:00.0-render/ {print $NF}' | sed 's#.*/##')
 [ -n "$RV" ] || RV=$(for n in /sys/class/drm/renderD*; do echo "$(cat $n/device/mem_info_vram_total 2>/dev/null || echo 0) $(basename $n)"; done | sort -nr | head -n1 | awk '{print $2}')
 DRINODE=/dev/dri/$RV
+GPU_ID=$(printf '%s:%s' "$(sed 's/^0x//' /sys/class/drm/$RV/device/vendor 2>/dev/null)" "$(sed 's/^0x//' /sys/class/drm/$RV/device/device 2>/dev/null)")
 
 # a long random secret for JD <-> broker, kept only in this folder
 [ -f .env ] && . ./.env || true
+# which modern consoles to run (remembered, so later "docker compose up -d" keeps them)
+PROFILES="${COMPOSE_PROFILES:-}"
+for a in "$@"; do case "$a" in x360|ps3) case ",$PROFILES," in *",$a,"*) ;; *) PROFILES="${PROFILES:+$PROFILES,}$a" ;; esac ;; *) echo "Unknown console: $a (use x360 or ps3)"; exit 1 ;; esac; done
 BROKER_SECRET=${BROKER_SECRET:-$(head -c 32 /dev/urandom | base64 | tr -d '/+=' | head -c 43)}
 STREAM_PASSWORD=${STREAM_PASSWORD:-$(head -c 32 /dev/urandom | base64 | tr -d "/+=" | head -c 40)}
 cat > .env <<ENV
@@ -28,6 +34,8 @@ JD_NETWORK=$JD_NETWORK
 GAMES_HOST=$GAMES_HOST
 DRINODE=$DRINODE
 JD_DATA=$JD_DATA
+GPU_ID=$GPU_ID
+COMPOSE_PROFILES=$PROFILES
 ENV
 chmod 600 .env
 
@@ -43,9 +51,19 @@ chown -R 1000:1000 "$JD_DATA/streaming/ps2-inis"
 mkdir -p pcsx2-config/.XDG && chmod 700 pcsx2-config/.XDG
 chown -R 1000:1000 pcsx2-config
 
+# Xbox 360 / PS3: JD reaches each the same way as the PS2 (same secret and stream password)
+for p in x360 ps3; do
+  case ",$PROFILES," in *",$p,"*) ;; *) continue ;; esac
+  host=$([ $p = x360 ] && echo jd-xenia || echo jd-rpcs3); dir=$([ $p = x360 ] && echo xenia-config || echo rpcs3-config)
+  printf '{ "host": "%s", "http": 3000, "broker": 8000, "secret": "%s", "password": "%s", "romRoot": "/games" }\n' "$host" "$BROKER_SECRET" "$STREAM_PASSWORD" > "$JD_DATA/streaming/$p.json"
+  chmod 600 "$JD_DATA/streaming/$p.json"
+  mkdir -p $dir/.XDG && chmod 700 $dir/.XDG && chown -R 1000:1000 $dir
+done
+
 echo "JD network: $JD_NETWORK"
 echo "Games:      $GAMES_HOST  (read-only)"
-echo "Radeon:     $DRINODE"
+echo "Radeon:     $DRINODE ($GPU_ID)"
+echo "Consoles:   PS2${PROFILES:+, $PROFILES}"
 echo "JD data:    $JD_DATA"
-docker compose up -d
+docker compose up -d --build
 echo "Started. First start downloads PCSX2 and the broker (a few minutes). Then run: sudo ./verify.sh"

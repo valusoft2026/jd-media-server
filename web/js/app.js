@@ -886,6 +886,7 @@ let JD_THEMES = [];
     const [loc, st, bios, imgs] = await Promise.all([api('/api/arcade/locations'), api('/api/arcade/status'), api('/api/arcade/bios'), api('/api/arcade/images').catch(() => ({ helper: false, images: [] }))]);
     if (!S.systems.length) await loadSystems();
     const ps2 = isAdmin() && S.byId.ps2?.stream ? await api('/api/stream/ps2/bios').catch(() => null) : null;
+    const streams = isAdmin() ? await api('/api/stream').catch(() => []) : [];
     S.cache.master = loc.master;
     if (!S.systems.length) await loadSystems();
     const groups = {};
@@ -935,6 +936,8 @@ let JD_THEMES = [];
           <div class="grow"><b>${esc(b.name)}</b><div class="tip">${b.files.map((f) => `${esc(f.file)}${f.present ? ' ✓' : ''}`).join(' · ')}</div></div>
           ${admin ? `<button class="btn small nav" data-bios="${esc(b.files[0].file)}">${icon(I.upload)}Upload</button>` : ''}</div>`; }).join('')}</div>
         <input type="file" id="biosFile" hidden></div>
+      ${admin ? `<div class="panel"><h3>Streamed consoles</h3><div class="tip">Heavy consoles run on this server and stream into JD (Radeon video encoding). Turn one on with <code>sudo ./setup.sh x360 ps3</code> in JD's <code>streaming</code> folder.</div>
+        <div class="list">${streams.map((p) => `<div class="li"><span class="state ${p.ready ? 'ok' : 'warn'}">${p.ready ? 'READY' : 'OFF'}</span><div class="grow"><b>${esc(p.name)}</b><div class="tip">${p.playing ? `Playing ${esc(p.playing.title)} (${esc(p.playing.by)})` : p.id === 'ps3' && p.ready && !p.firmware ? 'Needs the PS3 system software: download PS3UPDAT.PUP from playstation.com and put it in _JD/bios' : p.ready ? 'Ready — press Play on a game' : 'Not started'}</div></div></div>`).join('')}</div></div>` : ''}
       ${admin && ps2 ? `<div class="panel"><h3>PlayStation 2 streaming</h3>
         <div class="tip" style="margin-bottom:10px">PS2 games run on the server and stream to the browser. PCSX2 needs a PS2 BIOS dumped from your own console (4 MB <code>.bin</code>). JD reads the version and region inside each file; choose the one to use.</div>
         <div class="list">${ps2.files.length ? ps2.files.map((b) => `<div class="li"><span class="state ${b.file === ps2.chosen ? 'ok' : ''}">${b.file === ps2.chosen ? 'IN USE' : 'FOUND'}</span>

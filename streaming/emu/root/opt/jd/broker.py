@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""JD's private game broker for the modern-console containers (Xbox 360 = Xenia, PS3 = RPCS3) (port 8000, JD's Docker network only).
+Same API JD uses for the PS2 container: GET /health, GET /status, POST /launch {rom_path}, DELETE /launch.
+Every call needs the X-Broker-Secret header. Games must be inside ROM_ROOT (read-only games folder)."""
+import hmac, json, os, signal, subprocess, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+SECRET = os.environ.get('BROKER_SECRET', '')
+ROOT = os.path.realpath(os.environ.get('ROM_ROOT', '/games'))
+UID = int(os.environ.get('PUID', '1000')); GID = int(os.environ.get('PGID', '1000'))
+EMU = os.environ.get('JD_EMU', 'xenia')
+FIRMWARE = os.environ.get('PS3_FIRMWARE', '')   # games/_JD/bios/PS3UPDAT.PUP — Sony's free system software
+state = {'proc': None, 'rom': None, 'started': 0}
+
+def command(real):
+    if EMU == 'rpcs3':
+        # a disc folder (…/PS3_GAME/USRDIR/EBOOT.BIN) or an .iso / .pkg-installed EBOOT
+        if os.path.isdir(real):
+            for c in ('PS3_GAME/USRDIR/EBOOT.BIN', 'USRDIR/EBOOT.BIN'):
+                if os.path.exists(os.path.join(real, c)): real = os.path.join(real, c); break
+        return ['/usr/local/bin/emu', '--no-gui', '--fullscreen', real]
+    return ['/usr/local/bin/emu', '--fullscreen=true', real]
+
+def ps3_firmware_ready():
+    return os.path.isdir('/config/.config/rpcs3/dev_flash/sys/external') or os.path.isdir('/config/.config/rpcs3/dev_flash/vsh')
+
+def session_env():
+    """The streaming desktop's environment (display, audio, Selkies' virtual controllers) from a process of its user."""
+    best = None
+    for pid in filter(str.isdigit, os.listdir('/proc')):
+        try:
+            if os.stat(f'/proc/{pid}').st_uid != UID: continue
+            raw = open(f'/proc/{pid}/environ', 'rb').read().split(b'\0')
+            env = dict(x.decode(errors='ignore').split('=', 1) for x in raw if b'=' in x)
+            if 'DISPLAY' in env or 'WAYLAND_DISPLAY' in env:
+                comm = open(f'/proc/{pid}/comm').read().strip()
+                score = 2 if comm in ('openbox', 'labwc', 'xfwm4') else 1
+                if not best or score > best[0]: best = (score, env)
+        except Exception: pass
+    env = best[1] if best else {'DISPLAY': ':1'}
+    for k, v in os.environ.items():
+        if k.startswith(('MESA_', 'RADV_', 'VK_', 'XENIA_')): env[k] = v
+    env.update(HOME='/config', USER='abc')
+    return env
+
+fw = {'thread': None}
+def install_firmware(log):
+    """One-time: RPCS3 installs Sony's PS3 system software in the background (takes a minute or two)."""
+    if fw['thread'] and fw['thread'].is_alive(): return
+    def run():
+        print('[broker] installing the PS3 system software', flush=True)
+        subprocess.run(['/usr/local/bin/emu', '--installfw', FIRMWARE], cwd='/config', env=session_env(),
+                       preexec_fn=lambda: (os.setgid(GID), os.setuid(UID)), stdout=log, stderr=subprocess.STDOUT, timeout=900)
+        print('[broker] PS3 system software ' + ('installed' if ps3_firmware_ready() else 'did NOT install — see rpcs3-last.log'), flush=True)
+    fw['thread'] = threading.Thread(target=run, daemon=True); fw['thread'].start()
+
+def stop():
+    p = state['proc']
+    if p and p.poll() is None:
+        try: os.killpg(p.pid, signal.SIGTERM)
+        except Exception: pass
+        for _ in range(30):
+            if p.poll() is not None: break
+            time.sleep(0.1)
+        if p.poll() is None:
+            try: os.killpg(p.pid, signal.SIGKILL)
+            except Exception: pass
+    state.update(proc=None, rom=None, started=0)
+
+def launch(rom):
+    real = os.path.realpath(rom)
+    if not (real.startswith(ROOT + os.sep) and os.path.exists(real)): raise ValueError('That game isn\'t in the games folder')
+    stop()
+    def drop():
+        os.setsid(); os.setgid(GID); os.setuid(UID)
+    log = open(f'/config/{EMU}-last.log', 'ab')
+    if EMU == 'rpcs3' and not ps3_firmware_ready():
+        if not (FIRMWARE and os.path.exists(FIRMWARE)): raise ValueError('Add the PS3 system software (PS3UPDAT.PUP) to the BIOS folder first')
+        install_firmware(log)
+        raise ValueError('Setting up the PS3 system software (first time only) — try again in about 2 minutes')
+    args = command(real)
+    state.update(proc=subprocess.Popen(args, cwd='/config', env=session_env(), preexec_fn=drop, stdout=log, stderr=subprocess.STDOUT), rom=real, started=time.time())
+    print(f'[broker] started {os.path.basename(real)}', flush=True)
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def send(self, code, obj):
+        b = json.dumps(obj).encode(); self.send_response(code)
+        self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
+    def ok(self):
+        if SECRET and hmac.compare_digest(self.headers.get('X-Broker-Secret', ''), SECRET): return True
+        self.send(403, {'error': 'forbidden'}); return False
+    def do_GET(self):
+        if not self.ok(): return
+        p = state['proc']; active = bool(p and p.poll() is None)
+        if self.path.startswith('/health'): return self.send(200, {'ok': True, 'emulator': EMU, 'firmware': ps3_firmware_ready() if EMU == 'rpcs3' else None, 'installing': bool(fw['thread'] and fw['thread'].is_alive())})
+        if self.path.startswith('/status'): return self.send(200, {'active': active, 'rom_name': os.path.basename(state['rom']) if active and state['rom'] else None, 'exit_code': None if active or not p else p.returncode})
+        self.send(404, {'error': 'not found'})
+    def do_POST(self):
+        if not self.ok(): return
+        if not self.path.startswith('/launch'): return self.send(404, {'error': 'not found'})
+        try:
+            n = int(self.headers.get('Content-Length', '0') or 0); body = json.loads(self.rfile.read(n) or b'{}')
+            launch(str(body.get('rom_path', ''))); self.send(200, {'ok': True})
+        except Exception as e: self.send(400, {'error': str(e)})
+    def do_DELETE(self):
+        if not self.ok(): return
+        stop(); self.send(200, {'ok': True})
+
+if __name__ == '__main__':
+    if not SECRET: print('[broker] BROKER_SECRET is not set — refusing every call', flush=True)
+    ThreadingHTTPServer(('0.0.0.0', 8000), H).serve_forever()
