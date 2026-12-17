@@ -139,6 +139,8 @@ async function scrapeOne(g, opts = {}) {
     title = title || take(es.marquee, 'title');
     if (es.desc && !g.description) db.prepare('UPDATE games SET description = ? WHERE id = ?').run(es.desc.slice(0, 4000), g.id);
   }
+  // still no cover (libretro has very few for newer consoles like Xbox 360 / PS3): the game's Wikipedia page picture
+  if (!box && internetOn() && !ARCADE.has(g.system)) { try { box = await wikiCover(g, sys, path.join(dir, `${key}.box.png`)); } catch {} }
   // arcade games: show the real name instead of the short ROM name
   if (rec && ARCADE.has(g.system) && !edited.title) {
     const nice = rec.name.replace(/\s*\([^)]*\)\s*$/g, '').replace(/\s*\([^)]*\)/g, '').trim() || rec.name;
@@ -153,10 +155,40 @@ async function scrapeOne(g, opts = {}) {
   if (box) state.art++;
 }
 
+// Cover from Wikipedia: search "<title> <console> video game", take the article's main picture (the box art on game pages).
+const WIKI_UA = { 'User-Agent': 'JD-Media-Server/1.0 (https://github.com/valusoft2026/jd-media-server)' };
+const words = (t) => t.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter((w) => w.length > 1 && !['the', 'of', 'and', 'video', 'game'].includes(w));
+async function wikiCover(g, sys, dest) {
+  if (fs.existsSync(dest)) return dest;
+  const t = String(g.title || '').replace(/\s+-\s+/g, ': ').trim();
+  if (!t) return null;
+  const q = new URLSearchParams({ action: 'query', format: 'json', generator: 'search', gsrsearch: `${t} ${sys.name} video game`, gsrlimit: '5',
+    prop: 'pageimages', piprop: 'thumbnail', pithumbsize: '600', pilicense: 'any', origin: '*' });
+  const r = await fetch('https://en.wikipedia.org/w/api.php?' + q, { signal: AbortSignal.timeout(15000), headers: WIKI_UA });
+  if (!r.ok) return null;
+  const pages = Object.values((await r.json())?.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
+  const want = words(t);
+  for (const p of pages) {
+    if (!p.thumbnail?.source) continue;
+    const have = new Set(words(p.title.replace(/\s*\(.*?\)\s*/g, ' ')));
+    const hit = want.filter((w) => have.has(w)).length;
+    if (hit < (want.length <= 3 ? want.length : Math.ceil(want.length * 0.8))) continue;   // the article has to be about this game
+    const img = await fetch(p.thumbnail.source, { signal: AbortSignal.timeout(20000), headers: WIKI_UA });
+    if (!img.ok) continue;
+    const buf = Buffer.from(await img.arrayBuffer());
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    await require('sharp')(buf).png().toFile(dest);
+    return dest;
+  }
+  return null;
+}
+
 // Scrape every game that hasn't been looked up yet (or everything with force).
+// Games looked up before the Wikipedia cover fallback existed, still without a cover, get one more try.
+const COVER_FALLBACK_SINCE = Date.parse('2026-12-17T16:00:00Z');
 async function run(opts = {}) {
   if (state.running) return state;
-  const where = opts.force ? '1=1' : 'scraped_at IS NULL';
+  const where = opts.force ? '1=1' : `(scraped_at IS NULL OR (art_box IS NULL AND scraped_at < ${COVER_FALLBACK_SINCE}))`;
   const rows = db.prepare(`SELECT * FROM games WHERE ${where} ${opts.system ? 'AND system = ?' : ''} ORDER BY system`).all(...(opts.system ? [opts.system] : []));
   if (!rows.length) return state;
   Object.assign(state, { running: true, done: 0, total: rows.length, matched: 0, art: 0, error: null });
@@ -178,4 +210,4 @@ async function run(opts = {}) {
   return state;
 }
 
-module.exports = { run, state, scrapeOne };
+module.exports = { run, state, scrapeOne, wikiCover };
