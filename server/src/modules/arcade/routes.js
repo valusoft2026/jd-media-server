@@ -284,8 +284,11 @@ r.get('/bios', (req, res) => {
   const rank = (b) => (b.games && !b.ok ? 0 : b.games ? 1 : 2);
   res.json(out.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)));
 });
-r.put('/bios', requireAdmin, raw, (req, res) => {
+// any file type: browsers send no content type for files like .PUP, so read the body whatever it says
+r.put('/bios', requireAdmin, express.raw({ type: () => true, limit: '1gb' }), (req, res) => {
   const name = path.basename(String(req.query.name || ''));
+  if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'The file didn\'t arrive — try again' });
+  if (/\.pup$/i.test(name) && req.body.toString('latin1', 0, 5) !== 'SCEUF') return res.status(400).json({ error: 'That isn\'t a PS3 system software file (PS3UPDAT.PUP from playstation.com)' });
   const b = SYSTEMS.flatMap((s) => s.bios || []).find((x) => x.file.toLowerCase() === name.toLowerCase());
   if (!b) return res.status(400).json({ error: 'Not a BIOS file JD uses' });
   fs.writeFileSync(path.join(config.dirs.bios, b.file), req.body);
