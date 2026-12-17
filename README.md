@@ -1,4 +1,4 @@
-# JD Media Server — 0.13.2
+# JD Media Server — 0.13.3
 
 Free and open source (GPL-3.0). One hub for every TV in the house: retro games with online play, your movies, shows and home videos, Live TV, streaming-service shortcuts and photos.
 Runs in Docker on your server, plays in any browser, works with no internet. See `ARCHITECTURE.md`.

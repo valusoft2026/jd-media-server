@@ -121,6 +121,7 @@ function detectSystem(absPath, relPath, size, folderRules) {
   }
   if (EXT_MAP[ext]) return EXT_MAP[ext];
   if (ext === 'zip') return innerZipSystem(absPath);
+  if (ext === 'chd') return sniffChd(absPath);
   if (ext === 'iso' || ext === 'img' || ext === 'bin') {
     const d = sniffDisc(absPath);
     if (d) return d;
@@ -128,6 +129,28 @@ function detectSystem(absPath, relPath, size, folderRules) {
     return null;
   }
   return null;
+}
+
+// CHD (compressed disc): its metadata says what kind of disc it is. A DVD image is a PS2 game; a GD-ROM is Dreamcast.
+// CD images (PS1, Saturn, Sega CD…) can't be told apart without unpacking, so those still need a folder named for the system.
+function sniffChd(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const h = readAt(fd, 0, 124);
+    if (h.toString('latin1', 0, 8) !== 'MComprHD') return null;
+    const version = h.readUInt32BE(12);
+    let off = version >= 5 ? Number(h.readBigUInt64BE(48)) : version >= 3 ? Number(h.readBigUInt64BE(36)) : 0;
+    for (let i = 0; off && i < 64; i++) {
+      const m = readAt(fd, off, 16);
+      if (m.length < 16) break;
+      const tag = m.toString('latin1', 0, 4);
+      if (tag === 'DVD ') return 'ps2';
+      if (tag === 'CHGD') return 'dc';
+      off = Number(m.readBigUInt64BE(8));
+    }
+    return null;
+  } catch { return null; } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch {} }
 }
 
 function innerZipSystem(file) {
