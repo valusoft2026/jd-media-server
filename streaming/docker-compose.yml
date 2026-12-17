@@ -50,7 +50,8 @@ services:
     container_name: jd-xenia
     profiles: [x360]
     restart: unless-stopped
-    shm_size: "2gb"
+    tmpfs:
+      - /dev/shm:rw,exec,nosuid,nodev,size=4g   # Xenia runs translated game code from shared memory: Docker's default /dev/shm forbids that (noexec)
     security_opt:
       - seccomp:unconfined
     environment:
