@@ -71,9 +71,16 @@ docker compose up -d --build
 # sound: point each console's programs at the container's sound server (the game launcher starts them without it)
 for pair in "jd-pcsx2:pcsx2-config" "jd-xenia:xenia-config" "jd-rpcs3:rpcs3-config"; do
   c=${pair%%:*}; d=${pair#*:}; docker inspect "$c" >/dev/null 2>&1 || continue
-  S=""; for i in $(seq 1 30); do S=$(docker exec "$c" sh -c 'find / -xdev -type s -path "*pulse*native" 2>/dev/null | head -n1'); [ -n "$S" ] && break; sleep 2; done
+  S=""
+  for i in $(seq 1 30); do
+    # the desktop's own setting (PULSE_SERVER) if it has one, else the sound server's socket file
+    S=$(docker exec "$c" sh -c 'for p in /proc/[0-9]*; do tr "\\0" "\\n" < $p/environ 2>/dev/null | grep "^PULSE_SERVER=" && break; done | head -n1 | cut -d= -f2-' 2>/dev/null || true)
+    [ -n "$S" ] || S=$(docker exec "$c" sh -c 'find /config /tmp /run /var/run /defaults -type s -name native 2>/dev/null | grep -i pulse | head -n1' 2>/dev/null || true)
+    [ -n "$S" ] && break; sleep 2
+  done
   [ -n "$S" ] || { echo "$c: sound server not found yet — run setup.sh again in a minute"; continue; }
-  mkdir -p "$d/.config/pulse"; echo "default-server = unix:$S" > "$d/.config/pulse/client.conf"; chown -R 1000:1000 "$d/.config/pulse"
+  case "$S" in /*) S="unix:$S" ;; esac
+  mkdir -p "$d/.config/pulse"; echo "default-server = $S" > "$d/.config/pulse/client.conf"; chown -R 1000:1000 "$d/.config/pulse"
   echo "$c sound: $S"
 done
 echo "Started. First start downloads PCSX2 and the broker (a few minutes). Then run: sudo ./verify.sh"
