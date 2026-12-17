@@ -74,6 +74,12 @@ addColumns('games', {
   rom_crc: 'TEXT', scraped_at: 'INTEGER', edited: 'TEXT',
   fp: 'TEXT', dup_of: 'INTEGER'          // duplicate detection
 });
+addColumns('games', {
+  art_back: 'TEXT', art_disc: 'TEXT', art_logo: 'TEXT', art_fanart: 'TEXT',
+  art_user: 'TEXT',                    // JSON {kind: file} — artwork the user chose; the scraper never touches these
+  art_src: 'TEXT',                     // JSON {kind: {source, url, page, license, author}} — where each picture came from
+  art_tries: 'INTEGER DEFAULT 0', art_checked: 'INTEGER'   // automatic retries for games still missing a cover
+});
 db.exec('CREATE INDEX IF NOT EXISTS games_genre ON games(genre)');
 db.exec('CREATE INDEX IF NOT EXISTS games_players ON games(players)');
 

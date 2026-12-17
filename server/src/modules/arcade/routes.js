@@ -53,7 +53,7 @@ function publicGame(g, uid) {
     year: g.year, developer: g.developer, publisher: g.publisher, genre: g.genre, category: family(g.genre),
     players: g.players || null, vertical: !!g.vertical, arcade: sys.id === 'arcade' || sys.id === 'mame',
     favorite: !!ug?.favorite, playCount: ug?.play_count || 0, lastPlayed: ug?.last_played || null, addedAt: g.added_at,
-    art: { box: !!(g.art || g.art_box), snap: !!g.art_snap, title: !!g.art_title },
+    art: require('./artwork').flags(g),
     hasSave: uid ? fs.existsSync(path.join(saveDir(uid, g.id), 'state.bin')) : false,
     folder: path.dirname(path.relative(g.root, g.path)),
     playable: sys.mode === 'browser', pending: !g.scraped_at, cat: family(g.genre) || 'Other',
@@ -117,7 +117,10 @@ r.get('/games/:id', (req, res) => {
   const g = getGame(req.params.id);
   if (!g) return res.status(404).json({ error: 'Not found' });
   const versions = db.prepare('SELECT id, title, region, canon, file_name FROM games WHERE dup_of = ? ORDER BY file_name').all(g.id);
-  res.json({ ...publicGame(g, req.user.id), versions });
+  let artSrc = {}; try { artSrc = JSON.parse(g.art_src || '{}'); } catch {}
+  let artUser = {}; try { artUser = JSON.parse(g.art_user || '{}'); } catch {}
+  for (const v of Object.values(artSrc)) delete v.file;       // no server paths to the browser
+  res.json({ ...publicGame(g, req.user.id), versions, artSrc, artUser: Object.keys(artUser) });
 });
 
 // Edit game info by hand (genre, players, vertical, year, title) — kept through re-scrapes
@@ -146,8 +149,8 @@ async function sendRom(g, res) {
 }
 
 function sendArt(g, kind, res) {
-  const file = kind === 'snap' ? g.art_snap : kind === 'title' ? g.art_title : g.art || g.art_box;
-  if (file && fs.existsSync(file)) return res.sendFile(file, { dotfiles: 'allow', maxAge: '1d' });
+  const file = require('./artwork').fileFor(g, kind);
+  if (file) return res.sendFile(file, { dotfiles: 'allow', headers: { 'Cache-Control': 'no-cache' } });   // revalidates, so new artwork shows at once
   if (kind !== 'box') return res.status(404).end();
   res.type('image/svg+xml').set('Cache-Control', 'no-cache')   // a stand-in: the real cover may arrive any minute
     .send(art.generated(g, BY_ID[g.system]));
@@ -155,8 +158,32 @@ function sendArt(g, kind, res) {
 r.get('/games/:id/art', (req, res) => {
   const g = getGame(req.params.id);
   if (!g) return res.status(404).end();
-  sendArt(g, ['snap', 'title'].includes(req.query.kind) ? req.query.kind : 'box', res);
+  sendArt(g, require('./artwork').KINDS.includes(req.query.kind) ? req.query.kind : 'box', res);
 });
+
+// ---- Artwork Manager ----
+r.get('/artwork', (req, res) => res.json({ ...require('./artwork').stats(), run: scraper.state, auto: getSetting('autoArt', true) !== false, internet: !!getSetting('allowInternet', config.allowInternetDefault) }));
+r.post('/artwork/scan', requireAdmin, json, (req, res) => {
+  // with the internet off this still finds your own media folders
+  if (scraper.state.running) return res.json(scraper.state);
+  scraper.run({ force: req.body?.mode === 'refresh', retryNow: req.body?.mode !== 'refresh' }).catch(() => {});
+  res.json(scraper.state);
+});
+r.put('/artwork/auto', requireAdmin, json, (req, res) => { setSetting('autoArt', !!req.body?.on); res.json({ ok: true }); });
+// one game: look again now (keeps artwork you picked)
+r.post('/games/:id/art/refresh', requireAdmin, async (req, res) => {
+  const g = getGame(req.params.id);
+  if (!g) return res.status(404).end();
+  try { await scraper.scrapeOne(g, { force: true }); res.json({ ok: true, art: require('./artwork').flags(getGame(g.id)) }); } catch (e) { res.status(500).json({ error: e.message }); }
+});
+// your own picture for one kind (front, back, disc, logo, background, screenshot, title screen)
+r.put('/games/:id/art/:kind', requireAdmin, express.raw({ type: () => true, limit: '40mb' }), async (req, res) => {
+  const g = getGame(req.params.id);
+  if (!g) return res.status(404).end();
+  if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'No picture arrived' });
+  try { await require('./artwork').setUser(g.id, req.params.kind, req.body); res.json({ ok: true }); } catch (e) { res.status(400).json({ error: 'That doesn\'t look like a picture (' + e.message + ')' }); }
+});
+r.delete('/games/:id/art/:kind', requireAdmin, (req, res) => { require('./artwork').clearUser(Number(req.params.id), req.params.kind); res.json({ ok: true }); });
 
 r.post('/games/:id/favorite', (req, res) => {
   const uid = req.user.id, gid = Number(req.params.id);

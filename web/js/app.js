@@ -493,7 +493,7 @@ let JD_THEMES = [];
     const s = S.byId[g.system];
     sessionStorage.setItem('jd.lastGame', g.id);
     setGlow(s.color);
-    backdrop(g.art.snap ? artUrl(g, 'snap') : g.art.title ? artUrl(g, 'title') : artUrl(g));
+    backdrop(g.art.fanart ? artUrl(g, 'fanart') : g.art.snap ? artUrl(g, 'snap') : g.art.title ? artUrl(g, 'title') : artUrl(g));
     setCrumbs([['Arcade', '#/arcade'], [s.name, `#/system/${s.id}`], [g.title, '']]);
     const streamed = s.mode === 'native' && s.stream ? s.stream : null; // runs on the server and streams here
     const blocked = s.mode === 'native' && !streamed ? `Plays in the JD Player app (${s.native}) — next build`
@@ -517,7 +517,8 @@ let JD_THEMES = [];
           <button class="btn nav" id="editBtn">${icon(I.edit)}Edit info</button>
         </div>
         <div class="note">${blocked ? `<span style="color:var(--warn)">${esc(blocked)}</span>` : streamed ? `<span><span class="dot"></span>Runs on the server and streams here</span>` : `<span><span class="dot"></span>${padSummary(g)}</span>`}${g.playCount ? `<span>Played ${g.playCount}× · ${ago(g.lastPlayed)}</span>` : ''}<span>${fmtSize(g.size)}</span></div>
-        <div class="shots">${g.art.title ? `<img src="${artUrl(g, 'title')}" alt="Title screen">` : ''}${g.art.snap ? `<img src="${artUrl(g, 'snap')}" alt="Screenshot">` : ''}</div>
+        <div class="shots">${g.art.title ? `<img src="${artUrl(g, 'title')}" alt="Title screen">` : ''}${g.art.snap ? `<img src="${artUrl(g, 'snap')}" alt="Screenshot">` : ''}${g.art.back ? `<img src="${artUrl(g, 'back')}" alt="Back cover">` : ''}${g.art.disc ? `<img src="${artUrl(g, 'disc')}" alt="Disc" style="object-fit:contain">` : ''}${g.art.logo ? `<img src="${artUrl(g, 'logo')}" alt="Logo" style="object-fit:contain;background:rgba(0,0,0,.25)">` : ''}</div>
+        ${artCredits(g)}
       </div></section>`;
     $('#playBtn').onclick = () => streamed ? playStreamed(g, streamed) : launch(g, false);
     if ($('#resumeBtn')) $('#resumeBtn').onclick = () => launch(g, true);
@@ -585,6 +586,30 @@ let JD_THEMES = [];
     const l = lobbies[0];
     location.href = `/lobby/${l.slug}?game=${g.id}`;
   }
+  // Where the pictures came from (shown under the screenshots)
+  const ART_NAMES = { box: 'Front cover', back: 'Back cover', disc: 'Disc', logo: 'Logo', fanart: 'Background', snap: 'Screenshot', title: 'Title screen' };
+  function artCredits(g) {
+    const by = {};
+    for (const [k, v] of Object.entries(g.artSrc || {})) { if (!v?.source || !g.art?.[k]) continue; const key = v.source + '|' + (v.page || v.url || ''); (by[key] = by[key] || { v, kinds: [] }).kinds.push(ART_NAMES[k] || k); }
+    const parts = Object.values(by).map(({ v, kinds }) => `${kinds.join(', ')}: ${v.page || v.url ? `<a href="${esc(v.page || v.url)}" target="_blank" rel="noopener">${esc(v.source)}</a>` : esc(v.source)}${v.author ? ` · ${esc(v.author)}` : ''}${v.license ? ` · ${esc(v.license)}` : ''}`);
+    return parts.length ? `<div class="tip" style="margin-top:6px;font-size:.8em;opacity:.8">Artwork — ${parts.join(' &nbsp;|&nbsp; ')}</div>` : '';
+  }
+  // Edit info → Artwork: your own picture for any kind, or put the automatic one back
+  function artEditor(g, m) {
+    const box = $('#eArt', m); if (!box) return;
+    const draw = () => {
+      box.innerHTML = Object.entries(ART_NAMES).map(([k, n]) => `<div style="display:flex;flex-direction:column;gap:4px;align-items:center;width:110px">
+          <div style="width:100px;height:100px;border-radius:10px;background:var(--glass);display:grid;place-items:center;overflow:hidden">${g.art[k] ? `<img src="${artUrl(g, k)}${k === 'box' ? '?' : '&'}t=${Date.now()}" style="max-width:100%;max-height:100%">` : '<span class="tip">none</span>'}</div>
+          <span class="tip">${n}${(g.artUser || []).includes(k) ? ' (yours)' : ''}</span>
+          <button class="btn small nav" data-up="${k}">Choose…</button>${(g.artUser || []).includes(k) ? `<button class="btn small ghost nav" data-reset="${k}">Use automatic</button>` : ''}</div>`).join('');
+      $$('[data-up]', box).forEach((b) => b.onclick = () => { const f = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' }); f.onchange = async () => { if (!f.files[0]) return; const r = await fetch(`/api/arcade/games/${g.id}/art/${b.dataset.up}`, { method: 'PUT', body: f.files[0], headers: { 'Content-Type': 'application/octet-stream' } }); const j = await r.json().catch(() => ({})); if (!r.ok) return toast(esc(j.error || 'Upload failed'), 6000); toast('Saved'); reload(); }; f.click(); });
+      $$('[data-reset]', box).forEach((b) => b.onclick = async () => { await api(`/api/arcade/games/${g.id}/art/${b.dataset.reset}`, { method: 'DELETE' }); reload(); });
+    };
+    const reload = async () => { Object.assign(g, await api(`/api/arcade/games/${g.id}`)); draw(); };
+    draw();
+    const again = $('#eArtAgain', m);
+    if (again) again.onclick = async () => { again.disabled = true; again.textContent = 'Looking…'; try { await api(`/api/arcade/games/${g.id}/art/refresh`, { method: 'POST' }); await reload(); toast('Artwork checked again'); } catch (e) { toast(esc(e.message), 6000); } again.disabled = false; again.textContent = 'Find artwork again'; };
+  }
   function editInfo(g) {
     const genres = ['Fighting', "Beat 'em Up", 'Shooter', 'Platform', 'Racing', 'Sports', 'Puzzle', 'Role-playing (RPG)', 'Adventure', 'Action', 'Strategy', 'Pinball', 'Music', 'Other'];
     modal(`<h2>Edit game info</h2>
@@ -593,7 +618,10 @@ let JD_THEMES = [];
       <div class="field"><label class="tip" style="width:100%">Players (the most at once)</label><div class="seg" id="ePlayers">${[1, 2, 3, 4, 6, 8].map((p) => `<button class="nav${g.players === p ? ' on' : ''}" data-p="${p}">${p}</button>`).join('')}</div></div>
       <div class="field"><label class="tip" style="width:100%">Year</label><input class="inp nav" id="eYear" inputmode="numeric" value="${g.year || ''}"></div>
       ${g.arcade ? `<div class="field"><label class="switch"><input type="checkbox" class="nav" id="eVert" ${g.vertical ? 'checked' : ''}>Vertical screen game</label></div>` : ''}
+      ${isAdmin() ? `<div class="field"><label class="tip" style="width:100%">Artwork</label><div id="eArt" style="display:flex;flex-wrap:wrap;gap:10px"></div></div>
+      <div class="field"><button class="btn small nav" id="eArtAgain">Find artwork again</button><span class="tip">Looks again for anything missing; pictures you chose stay.</span></div>` : ''}
       <div class="actions"><button class="btn primary nav" id="eSave">Save</button><button class="btn nav" data-close>Cancel</button></div>`, (m) => {
+      artEditor(g, m);
       let players = g.players;
       $$('#ePlayers button', m).forEach((b) => b.onclick = () => { players = Number(b.dataset.p); $$('#ePlayers button', m).forEach((x) => x.classList.toggle('on', x === b)); });
       $('#eSave', m).onclick = async () => {
@@ -925,10 +953,13 @@ let JD_THEMES = [];
         ${Object.keys(groups).length ? `<div class="list">${Object.values(groups).map((g) => `<div class="li"><div class="grow"><code>${esc(g.folder || '(top folder)')}</code><div class="tip">${g.files.length} file${g.files.length > 1 ? 's' : ''}: ${esc(g.files.slice(0, 3).join(', '))}${g.files.length > 3 ? '…' : ''}</div></div>
           <select class="inp nav" data-rule-root="${esc(g.root)}" data-rule-folder="${esc(g.folder)}" ${admin ? '' : 'disabled'}><option value="">Choose system…</option>${sysOptions}</select></div>`).join('')}</div>` : `<div class="tip">Everything is sorted.</div>`}</div>
 
-      <div class="panel"><h3>Cover art &amp; game info</h3>
-        <div class="tip">New games are matched to the libretro game database (by checksum, then name) for year, maker, genre and player count, and get box art, a screenshot and the title screen.</div>
+      <div class="panel" id="artMgr"><h3>Artwork Manager</h3>
+        <div class="tip">JD finds pictures for every game in your library by its <b>title and console</b>: front cover, back cover, disc, logo, screenshots, title screen and background art. In this order: your own scraped media next to the games (Batocera, RetroPie, ES-DE, Skraper folders) → the free libretro cover sets → the game's Wikipedia article (only if it names the console) → its logo on Wikimedia Commons → IGDB (only if you add its keys). Pictures you choose yourself (game page → Edit info) are never replaced.</div>
+        <div id="artStats" style="margin-top:12px"><div class="tip">Loading…</div></div>
         ${admin ? `<label class="switch" style="margin-top:10px"><input type="checkbox" class="nav" id="oneVer" ${S.info.settings.oneVersion !== false ? 'checked' : ''}>Show one version of each game (USA / Europe / Japan copies and arcade clone sets are tucked under the best one)</label>` : ''}
-        <div class="field"><button class="btn small nav" id="scrapeNew">Look up new games</button><button class="btn small nav" id="scrapeAll">Refresh everything</button></div>
+        ${admin ? `<label class="switch"><input type="checkbox" class="nav" id="artAuto">Find missing artwork automatically (after scans, and every 6 hours; games still missing a cover are retried after 1, 2, 4… days)</label>
+        <div class="field"><button class="btn small primary nav" id="artScan">Scan my entire library</button><button class="btn small nav" id="artRefresh">Refresh artwork</button></div>
+        <div class="tip">“Scan” looks up new games and every game still missing a cover. “Refresh” looks at every game again (your own picks stay).</div>` : ''}
         <div class="tip" id="scrapeState" style="margin-top:6px"></div></div>
 
       ${admin && igdb ? `<div class="panel"><h3>Covers &amp; game info: IGDB ${igdb.clientId && igdb.hasSecret ? '<span class="state ok">ON</span>' : ''}</h3>
@@ -988,9 +1019,8 @@ let JD_THEMES = [];
     $$('[data-rule-root]').forEach((s) => s.onchange = async () => { if (!s.value) return; await api('/api/arcade/folder-rule', { method: 'POST', body: JSON.stringify({ root: s.dataset.ruleRoot, folder: s.dataset.ruleFolder, system: s.value }) }); toast(`Sorting as ${esc(S.byId[s.value].name)}…`); waitScan(); });
     $$('[data-bios]').forEach((b) => b.onclick = () => { const f = $('#biosFile'); f.value = ''; f.onchange = async () => { const file = f.files[0]; if (!file) return; const want = b.dataset.bios, name = want && /\.pup$/i.test(want) ? want : file.name; toast(`Uploading ${esc(file.name)}…`, 4000); const r = await fetch(`/api/arcade/bios?name=${encodeURIComponent(name)}`, { method: 'PUT', body: file, headers: { 'Content-Type': 'application/octet-stream' } }); const j = await r.json(); toast(r.ok ? `BIOS saved: ${esc(file.name)}` : esc(j.error), 5000); settingsPage('games'); }; f.click(); });
     if ($('#oneVer')) $('#oneVer').onchange = async (e) => { await api('/api/core/settings', { method: 'PUT', body: JSON.stringify({ oneVersion: e.target.checked }) }); S.info.settings.oneVersion = e.target.checked; toast(e.target.checked ? 'Showing one version of each game' : 'Showing every version'); };
-    $('#scrapeNew').onclick = () => scrape(false);
-    $('#scrapeAll').onclick = () => scrape(true);
-    scrapePoll(true);
+    if ($('#artScan')) { $('#artScan').onclick = () => artRun('scan'); $('#artRefresh').onclick = () => artRun('refresh'); $('#artAuto').onchange = async (e) => { await api('/api/arcade/artwork/auto', { method: 'PUT', body: JSON.stringify({ on: e.target.checked }) }); toast(e.target.checked ? 'Missing artwork will be found automatically' : 'Automatic artwork off'); }; }
+    artPoll();
   }
   function imagePicker(startPath, preHow) {
     let how = preHow || 'link', chosen = null;
@@ -1050,6 +1080,24 @@ let JD_THEMES = [];
       if ($('#cpP')) $('#cpP').style.width = pct.toFixed(1) + '%';
       if (!c.running) { t.remove(); toast(c.error ? `Copy stopped: ${esc(c.error)}` : `Copied ${plural(c.files, 'file')} — adding them and fetching art`, 6000); waitScan(); return; }
     }
+  }
+  async function artRun(mode) { try { await api('/api/arcade/artwork/scan', { method: 'POST', body: JSON.stringify({ mode }) }); toast(mode === 'refresh' ? 'Refreshing artwork for every game…' : 'Scanning your library for artwork…'); artPoll(); } catch (e) { toast(esc(e.message), 6000); } }
+  let artT = 0;
+  async function artPoll() {
+    clearTimeout(artT);
+    const box = $('#artStats'); if (!box) return;
+    let a; try { a = await api('/api/arcade/artwork'); } catch { return; }
+    if (!document.body.contains(box)) return;
+    const r = a.run, pct = (n, d) => (d ? Math.round((n / d) * 100) : 0);
+    const tile = (n, label, cls = '') => `<div class="li" style="flex-direction:column;align-items:flex-start;gap:2px;min-width:120px;flex:1"><b style="font-size:1.4em" class="${cls}">${n}</b><span class="tip">${label}</span></div>`;
+    box.innerHTML = `${r.running ? `<div class="tip"><b>${r.mode === 'refresh' ? 'Refreshing' : 'Scanning'}… ${r.done} of ${r.total} games</b>${r.current ? ' — ' + esc(r.current) : ''}</div>
+        <div style="height:10px;border-radius:6px;background:var(--glass);overflow:hidden;margin:6px 0 10px"><div style="height:100%;width:${pct(r.done, r.total)}%;background:var(--accent);transition:width .4s"></div></div>` : r.finishedAt && r.total ? `<div class="tip" style="margin-bottom:8px">Last run ${new Date(r.finishedAt).toLocaleString()}: ${r.done} games looked at — ${r.art} with a cover, ${r.missing} still missing${r.failed ? `, ${r.failed} errors` : ''}${r.error ? ` (${esc(r.error)})` : ''}</div>` : ''}
+      <div style="display:flex;flex-wrap:wrap;gap:8px">${tile(a.total, 'games in your library')}${tile(a.scanned, 'scanned')}${tile(a.withCover, 'have a front cover', 'ok')}${tile(a.missing, 'still missing a cover', a.missing ? 'warn' : '')}${tile(a.failed, 'searched, nothing found yet', a.failed ? 'bad' : '')}</div>
+      <div class="tip" style="margin-top:8px">Also found: ${a.back} back covers · ${a.disc} discs · ${a.logo} logos · ${a.snap} screenshots · ${a.fanart} backgrounds${a.internet ? '' : ' · <b>Internet is off in Settings → General: only your own media folders are used</b>'}</div>
+      ${a.missingList.length ? `<details style="margin-top:8px"><summary class="tip">Games still missing a cover (${a.missing})</summary><div class="list" style="margin-top:6px;max-height:260px;overflow:auto">${a.missingList.map((g) => `<a class="li nav" href="#/game/${g.id}"><span class="grow">${esc(g.title)} <span class="tip">${esc(S.byId[g.system]?.name || g.system)}</span></span><span class="tip">${g.tries ? `tried ${g.tries}×` : 'not searched yet'}</span></a>`).join('')}</div></details>` : ''}`;
+    if ($('#artAuto')) $('#artAuto').checked = a.auto;
+    if ($('#artScan')) { $('#artScan').disabled = r.running; $('#artRefresh').disabled = r.running; }
+    if (r.running) artT = setTimeout(artPoll, 1500);
   }
   async function scrape(force) { try { await api('/api/arcade/scrape', { method: 'POST', body: JSON.stringify({ force }) }); scrapePoll(); } catch (e) { toast(esc(e.message)); } }
   async function scrapePoll(once) {

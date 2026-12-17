@@ -21,7 +21,7 @@ const RDB_NAME = { mame: 'MAME 2003-Plus' };
 const ARCADE = new Set(['arcade', 'mame']);
 const THUMB_NAME = { mame: 'MAME' };
 
-const state = { running: false, done: 0, total: 0, matched: 0, art: 0, current: '', error: null, finishedAt: null };
+const state = { running: false, done: 0, total: 0, matched: 0, art: 0, missing: 0, failed: 0, current: '', error: null, finishedAt: null };
 const internetOn = () => getSetting('allowInternet', config.allowInternetDefault);
 
 async function get(url, ms = 20000) {
@@ -149,8 +149,6 @@ async function scrapeOne(g, opts = {}) {
       if (ig?.summary && !g.description) db.prepare('UPDATE games SET description = ? WHERE id = ? AND (description IS NULL OR description = \'\')').run(ig.summary.slice(0, 4000), g.id);
     } catch (e) { if (!state.error) state.error = e.message; }
   }
-  // still no cover (libretro has very few for newer consoles like Xbox 360 / PS3): the game's Wikipedia page picture
-  if (!box && internetOn() && !ARCADE.has(g.system)) { try { box = await wikiCover(g, sys, path.join(dir, `${key}.box.png`)); } catch {} }
   // arcade games: show the real name instead of the short ROM name
   if (rec && ARCADE.has(g.system) && !edited.title) {
     const nice = rec.name.replace(/\s*\([^)]*\)\s*$/g, '').replace(/\s*\([^)]*\)/g, '').trim() || rec.name;
@@ -164,7 +162,9 @@ async function scrapeOne(g, opts = {}) {
     .run(canon, crc || null, pick('year', rec?.year || extra.year || es?.year || null), pick('developer', rec?.developer || extra.developer || es?.developer || null), rec?.publisher || extra.publisher || es?.publisher || null,
       pick('genre', rec?.genre || extra.genre || es?.genre || null), pick('players', rec?.players || extra.players || es?.players || null), box, snap, title, Date.now(), g.id);
   if (rec) state.matched++;
-  if (box) state.art++;
+  // everything else: your own media folders, logos, Wikipedia cover (title + console), Commons logo, IGDB art
+  const r = await require('./artwork').fill(g, { dir, key, thumbs, names, fetchArt, igdb: ig, online: internetOn(), force: !!opts.force, sysName: sys.name });
+  if (r.box) state.art++; else state.missing++;
 }
 
 async function saveImage(url, dest) {
@@ -208,26 +208,32 @@ async function wikiCover(g, sys, dest) {
 const COVER_FALLBACK_SINCE = Date.parse('2026-12-17T16:00:00Z');
 async function run(opts = {}) {
   if (state.running) return state;
-  const where = opts.force ? '1=1' : `(scraped_at IS NULL OR (art_box IS NULL AND scraped_at < ${COVER_FALLBACK_SINCE}))`;
-  const rows = db.prepare(`SELECT * FROM games WHERE ${where} ${opts.system ? 'AND system = ?' : ''} ORDER BY system`).all(...(opts.system ? [opts.system] : []));
-  if (!rows.length) return state;
-  Object.assign(state, { running: true, done: 0, total: rows.length, matched: 0, art: 0, error: null });
+  // new games, plus games still without a cover whose next retry is due (1, 2, 4, 8, 16 then every 30 days)
+  const noCover = `COALESCE(art, art_box) IS NULL AND COALESCE(art_user, '') NOT LIKE '%"box"%'`;
+  const due = `(art_checked IS NULL OR art_checked < ${Date.now()} - (CASE WHEN COALESCE(art_tries,0) >= 5 THEN 30 ELSE (1 << COALESCE(art_tries,0)) END) * 86400000)`;
+  const where = opts.force ? '1=1' : opts.retryNow ? `(scraped_at IS NULL OR (${noCover}))` : opts.only ? 'id = ' + Number(opts.only) : `(scraped_at IS NULL OR (${noCover} AND ${due}) OR (art_checked IS NULL AND scraped_at < ${COVER_FALLBACK_SINCE}))`;
+  const rows = db.prepare(`SELECT * FROM games WHERE COALESCE(offline,0) = 0 AND ${where} ${opts.system ? 'AND system = ?' : ''} ORDER BY system`).all(...(opts.system ? [opts.system] : []));
+  if (!rows.length) return state;   // nothing new or due
+  Object.assign(state, { running: true, done: 0, total: rows.length, matched: 0, art: 0, missing: 0, failed: 0, error: null, startedAt: Date.now(), mode: opts.force ? 'refresh' : opts.retryNow ? 'scan' : 'missing' });
   try {
     let i = 0;
     const worker = async () => {
       while (i < rows.length) {
         const g = rows[i++];
         state.current = g.title;
-        try { await scrapeOne(g, opts); } catch (e) { state.error = e.message; }
+        try { await scrapeOne(g, opts); } catch (e) { state.error = e.message; state.failed++; }
         state.done++;
       }
     };
     await Promise.all([worker(), worker(), worker(), worker()]);
   } finally {
     state.running = false; state.current = ''; state.finishedAt = Date.now();
-    console.log(`[scrape] ${state.done} games, ${state.matched} matched, ${state.art} covers`);
+    console.log(`[scrape] ${state.done} games, ${state.matched} matched, ${state.art} with covers, ${state.missing} still missing`);
   }
   return state;
 }
+
+// Background: look for missing artwork every 6 hours (Settings → Games → Artwork: "Find missing artwork automatically")
+setInterval(() => { if (!state.running && getSetting('autoArt', true) !== false && internetOn()) run().catch(() => {}); }, 6 * 3600e3).unref?.();
 
 module.exports = { run, state, scrapeOne, wikiCover };

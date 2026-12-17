@@ -21,7 +21,10 @@ function parse(file) {
       name: tag('name'), desc: tag('desc'), year: Number(tag('releasedate').slice(0, 4)) || null,
       developer: tag('developer') || null, publisher: tag('publisher') || null, genre: tag('genre') || null,
       players: players ? Number(players[1]) : null,
-      image: tag('image'), thumbnail: tag('thumbnail'), marquee: tag('marquee'), base: path.dirname(file)
+      image: tag('image'), thumbnail: tag('thumbnail'), marquee: tag('marquee'),
+      // Batocera / Skraper extras
+      boxback: tag('boxback'), fanart: tag('fanart'), cartridge: tag('cartridge'), wheel: tag('wheel'), titleshot: tag('titleshot'), boxart: tag('boxart'),
+      base: path.dirname(file)
     });
   }
   cache.set(file, { mtime: st.mtimeMs, map });
@@ -56,7 +59,7 @@ function info(g) {
   for (const gl of gamelistsFor(real)) {
     const map = parse(gl);
     const e = map && map.get(path.basename(real).toLowerCase());
-    if (e) return { ...e, image: resolveMedia(e.base, e.image), thumbnail: resolveMedia(e.base, e.thumbnail), marquee: resolveMedia(e.base, e.marquee) };
+    if (e) { const out = { ...e }; for (const k of ['image', 'thumbnail', 'marquee', 'boxback', 'fanart', 'cartridge', 'wheel', 'titleshot', 'boxart']) out[k] = resolveMedia(e.base, e[k]); return out; }
   }
   return null;
 }
