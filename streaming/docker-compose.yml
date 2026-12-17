@@ -26,7 +26,12 @@ services:
       - DRI_NODE=${DRINODE}           # and encode the stream on it (VA-API)
       - SELKIES_ENCODER=h264enc
       - SELKIES_USE_CPU=false|locked  # never fall back to the processor silently
-      - HARDEN_DESKTOP=true           # no file transfers, no terminal, no app menu for players
+      # Desktop locked down piece by piece (HARDEN_DESKTOP would also turn off sudo, which RomM's broker needs to start PCSX2)
+      - HARDEN_DESKTOP=false
+      - DISABLE_OPEN_TOOLS=true
+      - DISABLE_TERMINALS=true
+      - HARDEN_KEYBINDS=true
+      - SELKIES_FILE_TRANSFERS=
       - SELKIES_ENABLE_CLIPBOARD=false
     devices:
       - /dev/dri:/dev/dri             # shared, not exclusive: JD and other emulators use the same card
