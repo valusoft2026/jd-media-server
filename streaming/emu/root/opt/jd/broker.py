@@ -11,6 +11,7 @@ UID = int(os.environ.get('PUID', '1000')); GID = int(os.environ.get('PGID', '100
 EMU = os.environ.get('JD_EMU', 'xenia')
 FIRMWARE = os.environ.get('PS3_FIRMWARE', '')   # games/_JD/bios/PS3UPDAT.PUP — Sony's free system software
 state = {'proc': None, 'rom': None, 'started': 0}
+DRI = [os.path.join('/dev/dri', n) for n in (os.listdir('/dev/dri') if os.path.isdir('/dev/dri') else [])]
 
 def command(real):
     if EMU == 'rpcs3':
@@ -23,6 +24,15 @@ def command(real):
 
 def ps3_firmware_ready():
     return os.path.isdir('/config/.config/rpcs3/dev_flash/sys/external') or os.path.isdir('/config/.config/rpcs3/dev_flash/vsh')
+
+def player_groups():
+    g = set()
+    try: g.update(os.getgrouplist('abc', GID))
+    except Exception: g.add(GID)
+    for p in DRI:
+        try: g.add(os.stat(p).st_gid)          # the groups that may use the graphics card
+        except Exception: pass
+    return sorted(g)
 
 def session_env():
     """The streaming desktop's environment (display, audio, Selkies' virtual controllers) from a process of its user."""
@@ -52,7 +62,7 @@ def install_firmware(log):
     def run():
         print('[broker] installing the PS3 system software', flush=True)
         subprocess.run(['/usr/local/bin/emu', '--installfw', FIRMWARE], cwd='/config', env=session_env(),
-                       preexec_fn=lambda: (os.setgid(GID), os.setuid(UID)), stdout=log, stderr=subprocess.STDOUT, timeout=900)
+                       preexec_fn=lambda: (os.setgroups(player_groups()), os.setgid(GID), os.setuid(UID)), stdout=log, stderr=subprocess.STDOUT, timeout=900)
         print('[broker] PS3 system software ' + ('installed' if ps3_firmware_ready() else 'did NOT install — see rpcs3-last.log'), flush=True)
     fw['thread'] = threading.Thread(target=run, daemon=True); fw['thread'].start()
 
@@ -97,7 +107,8 @@ def launch(rom):
     if not (real.startswith(ROOT + os.sep) and os.path.exists(real)): raise ValueError('That game isn\'t in the games folder')
     stop()
     def drop():
-        os.setsid(); os.setgid(GID); os.setuid(UID)
+        # keep the player user's extra groups (video/render): without them the Radeon is invisible and Vulkan falls back to the CPU
+        os.setsid(); os.setgroups(player_groups()); os.setgid(GID); os.setuid(UID)
     log = open(f'/config/{EMU}-last.log', 'ab')
     if EMU == 'rpcs3' and not ps3_firmware_ready():
         if not (FIRMWARE and os.path.exists(FIRMWARE)): raise ValueError('Add the PS3 system software (PS3UPDAT.PUP) to the BIOS folder first')

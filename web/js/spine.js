@@ -61,7 +61,7 @@
       return (s.kids = out);
     }
     if (s.arcade) {
-      const sys = (JD.S.systems || []).filter((x) => x.games).sort((a, b) => b.games - a.games).slice(0, 10);
+      const sys = (JD.S.systems || []).filter((x) => x.games).sort((a, b) => b.games - a.games);   // every console you have games for
       return (s.kids = [['Game store', '#/arcade'], ['Play online', '#/online'], ['All systems', '#/systems'], ...sys.map((x) => [x.name, `#/system/${x.id}`])]);
     }
     return [];
