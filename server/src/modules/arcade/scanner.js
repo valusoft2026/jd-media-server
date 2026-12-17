@@ -215,6 +215,8 @@ async function scan(onlyRoot, opts = {}) {
         state.offline = offline;
       });
     }
+    // BIOS folders inside the game folders (RetroPie/Batocera copies, a "bios" folder next to the games) → _JD/bios
+    for (const root of roots) { try { require('./biosimport').importFrom(root); } catch {} }
   } catch (e) {
     state.error = String(e && e.message || e);
     console.error('[scan]', e);

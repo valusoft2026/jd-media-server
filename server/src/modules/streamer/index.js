@@ -337,4 +337,4 @@ r.put('/ps2/bios/upload', auth.requireAdmin, express.raw({ type: () => true, lim
 });
 
 const sessionsInfo = () => [...sessions.values()].map((s) => ({ platform: s.platform, title: s.title, by: s.ownerName, players: [...s.users].map((u) => `${s.names.get(u)}${s.slots.get(u) ? ' (P' + s.slots.get(u) + ')' : ' (watching)'}`), mins: Math.round((Date.now() - s.started) / 60000), connections: s.sockets.size }));
-module.exports = { router: r, proxy, upgrade, platformFor, ps2BiosInfo, sessionsInfo };
+module.exports = { router: r, proxy, upgrade, platformFor, ps2BiosInfo, ps2BiosList, sessionsInfo };

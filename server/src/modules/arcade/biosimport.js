@@ -20,6 +20,10 @@ function isPs2Bios(p, size) {
   if (size !== 4194304) return false;
   try { return !!require('../streamer').ps2BiosInfo(fs.readFileSync(p)); } catch { return false; }
 }
+// Sony's PS3 system software: any *.PUP update file (header "SCEUF")
+function isPs3Pup(p) {
+  try { const fd = fs.openSync(p, 'r'), b = Buffer.alloc(5); fs.readSync(fd, b, 0, 5, 0); fs.closeSync(fd); return b.toString('latin1') === 'SCEUF'; } catch { return false; }
+}
 // direct: also look through the chosen folder itself (and a few levels down), not only in folders named "bios"
 function importFrom(root, { direct = false } = {}) {
   const want = new Map();
@@ -42,6 +46,7 @@ function importFrom(root, { direct = false } = {}) {
         looked++;
         let name = want.get(e.name.toLowerCase());
         if (!name && /\.(bin|rom0)$/i.test(e.name)) { let st; try { st = fs.statSync(p); } catch { continue; } if (isPs2Bios(p, st.size)) name = e.name.replace(/\.rom0$/i, '.bin'); }
+        if (!name && /\.pup$/i.test(e.name) && isPs3Pup(p)) name = 'PS3UPDAT.PUP';
         if (!name) continue;
         const to = path.join(dest, name);
         if (fs.existsSync(to)) { skipped.push(name); continue; }

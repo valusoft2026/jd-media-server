@@ -15,10 +15,11 @@ function drives(roots) {
     if (SKIP.test(mp) || mp === '/' || mp === '/host' || seen.has(name) || ['/data', '/games', '/jdmedia', '/app'].includes(mp)) continue;
     if (!roots.some((r) => mp === r || mp.startsWith(r + '/'))) continue;
     seen.add(name);
+    // network shares aren't measured: a slow or switched-off NAS would freeze the folder picker for everyone
+    const network = /cifs|smb|nfs/.test(type);
     let size = 0, free = 0;
-    try { const s = fs.statfsSync(mp); size = s.blocks * s.bsize; free = s.bavail * s.bsize; } catch {}
-    if (size < 1e9) continue;
-    out.push({ name, path: fs.existsSync(name) && name !== mp ? name : mp, drive: true, size, free, type, network: /cifs|smb|nfs/.test(type) });
+    if (!network) { try { const s = fs.statfsSync(mp); size = s.blocks * s.bsize; free = s.bavail * s.bsize; } catch {} if (size < 1e9) continue; }
+    out.push({ name, path: network ? mp : fs.existsSync(name) && name !== mp ? name : mp, drive: true, size, free, type, network });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }

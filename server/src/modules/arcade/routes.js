@@ -273,7 +273,17 @@ r.post('/bios/scan', requireAdmin, json, (req, res) => {
   const got = require('./biosimport').importFrom(p, { direct: true });
   res.json({ got: [...got], already: got.skipped, looked: got.looked });
 });
-r.get('/bios', (req, res) => res.json(SYSTEMS.filter((s) => s.bios).map((s) => ({ id: s.id, name: s.name, ...biosStatus(s) }))));
+// Every BIOS JD knows, with how many games in the library need it (missing ones that games need come first)
+r.get('/bios', (req, res) => {
+  const counts = Object.fromEntries(db.prepare('SELECT system, COUNT(*) n FROM games WHERE COALESCE(offline,0)=0 GROUP BY system').all().map((r) => [r.system, r.n]));
+  const out = SYSTEMS.filter((s) => s.bios).map((s) => ({ id: s.id, name: s.name, games: counts[s.id] || 0, ...biosStatus(s) }));
+  // PS2: any file name — recognised by what's inside
+  let ps2 = []; try { ps2 = require('../streamer').ps2BiosList(); } catch {}
+  out.push({ id: 'ps2', name: 'PlayStation 2', games: counts.ps2 || 0, ok: ps2.length > 0, any: true,
+    files: ps2.length ? ps2.map((b) => ({ file: b.file, present: true, note: `${b.version} ${b.region}` })) : [{ file: 'any PS2 BIOS (4 MB)', present: false, required: true }] });
+  const rank = (b) => (b.games && !b.ok ? 0 : b.games ? 1 : 2);
+  res.json(out.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)));
+});
 r.put('/bios', requireAdmin, raw, (req, res) => {
   const name = path.basename(String(req.query.name || ''));
   const b = SYSTEMS.flatMap((s) => s.bios || []).find((x) => x.file.toLowerCase() === name.toLowerCase());
