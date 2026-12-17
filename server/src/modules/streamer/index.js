@@ -329,7 +329,22 @@ function syncPs2Bios(file) {
   if (!fs.existsSync(path.join(own, file))) fs.copyFileSync(path.join(config.dirs.bios, file), path.join(own, file));
   try { fs.chownSync(own, 1000, 1000); for (const f of fs.readdirSync(own)) fs.chownSync(path.join(own, f), 1000, 1000); } catch {}
   setIni({ UI: { SettingsVersion: '1', SetupWizardIncomplete: 'false', StartFullscreen: 'true', HideMouseCursor: 'true', ConfirmShutdown: 'false' },
-    Folders: { Bios: '/config/.config/PCSX2/inis/bios' }, Filenames: { BIOS: file } });
+    Folders: { Bios: '/config/.config/PCSX2/inis/bios' }, Filenames: { BIOS: file },
+    // the stream's 4 virtual controllers (SDL-0..3) are players 1-4; map them like a DualShock 2
+    InputSources: { SDL: 'true', SDLControllerEnhancedMode: 'false', Keyboard: 'true' },
+    Pad: { MultitapPort1: 'false', MultitapPort2: 'false' }, ...padMap() });
+}
+// PCSX2 ports: controller port 1 = player 1, port 2 = player 2 (no multitap: some games don't start with one plugged in)
+function padMap() {
+  const keys = { Up: 'DPadUp', Right: 'DPadRight', Down: 'DPadDown', Left: 'DPadLeft', Triangle: 'FaceNorth', Circle: 'FaceEast', Cross: 'FaceSouth', Square: 'FaceWest',
+    Select: 'Back', Start: 'Start', L1: 'LeftShoulder', R1: 'RightShoulder', L2: '+LeftTrigger', R2: '+RightTrigger', L3: 'LeftStick', R3: 'RightStick',
+    LUp: '-LeftY', LRight: '+LeftX', LDown: '+LeftY', LLeft: '-LeftX', RUp: '-RightY', RRight: '+RightX', RDown: '+RightY', RLeft: '-RightX', Analog: 'Guide',
+    LargeMotor: 'LargeMotor', SmallMotor: 'SmallMotor' };
+  const out = {};
+  [['Pad1', 0], ['Pad2', 1]].forEach(([pad, n]) => {
+    out[pad] = { Type: 'DualShock2', ...Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, `SDL-${n}/${v}`])) };
+  });
+  return out;
 }
 // ---- PS2 BIOS picker (admin) ----
 r.get('/ps2/bios', auth.requireAdmin, (req, res) => res.json({ chosen: chosenBios(), files: ps2BiosList() }));
