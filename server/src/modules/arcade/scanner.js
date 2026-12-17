@@ -242,4 +242,23 @@ function watch() {
   } catch (e) { console.warn('[watch] not available:', e.message); }
 }
 
+// Drives coming and going (a USB drive switched back on, a NAS waking up): every minute check whether each
+// game location is reachable; when one comes back (or disappears), rescan so its games show (or hide) by themselves.
+const reach = new Map();
+setInterval(() => {
+  if (state.running) return;
+  let changed = [];
+  try {
+    for (const r of db.prepare('SELECT path FROM locations').all()) {
+      let up = false; try { up = fs.statSync(r.path).isDirectory() && fs.readdirSync(r.path).length > 0; } catch {}
+      if (reach.has(r.path) && reach.get(r.path) !== up) changed.push(`${r.path} ${up ? 'is back' : 'went away'}`);
+      reach.set(r.path, up);
+    }
+  } catch {}
+  if (changed.length) {
+    console.log('[scan] ' + changed.join('; ') + ' — rescanning');
+    scan().then(() => module.exports.onScanned && module.exports.onScanned()).catch(() => {});
+  }
+}, 60e3).unref?.();
+
 module.exports = { scan, state, allRoots, ensureSystemFolders, watch, UNSORTED };

@@ -932,8 +932,8 @@ let JD_THEMES = [];
       <div class="panel"><h3>Other game locations</h3>
         <div class="tip">Games you keep somewhere else — another drive, the NAS, a mounted Raspberry Pi image. JD links each one into the right system folder; nothing is copied or moved.</div>
         <div class="list" style="margin-top:10px">${loc.locations.length ? loc.locations.map((l) => `<div class="li"><span class="state ${l.online ? 'ok' : 'bad'}">${l.online ? 'ONLINE' : 'OFFLINE'}</span>
-          <div class="grow"><code>${esc(l.path)}</code><div class="tip">${plural(l.games, 'game')} · ${l.systems.map((s) => esc(S.byId[s]?.name || s)).join(', ')}</div></div>
-          ${admin ? `<button class="btn small nav" data-rmloc="${esc(l.path)}">${icon(I.trash)}Unlink</button>` : ''}</div>`).join('') : '<div class="tip">None yet.</div>'}</div>
+          <div class="grow"><code>${esc(l.path)}</code><div class="tip">${plural(l.games, 'game')} · ${l.systems.map((s) => esc(S.byId[s]?.name || s)).join(', ')}${l.online ? '' : ' · <b>can\'t reach this drive — its games are hidden until it\'s back (JD checks every minute)</b>'}</div></div>
+          ${admin && !l.online ? `<button class="btn small primary nav" data-recheck>Check again</button>` : ''}${admin ? `<button class="btn small nav" data-rmloc="${esc(l.path)}">${icon(I.trash)}Unlink</button>` : ''}</div>`).join('') : '<div class="tip">None yet.</div>'}</div>
         ${admin ? `<div class="field"><button class="btn small primary nav" id="addLoc">${icon(I.link)}Add a location…</button></div>` : ''}</div>
 
       ${admin ? `<div class="panel"><h3>Discord</h3>
@@ -1018,6 +1018,7 @@ let JD_THEMES = [];
     $$('[data-rmloc]').forEach((b) => b.onclick = async () => { await api('/api/arcade/locations', { method: 'DELETE', body: JSON.stringify({ path: b.dataset.rmloc }) }); settingsPage('games'); });
     $$('[data-rule-root]').forEach((s) => s.onchange = async () => { if (!s.value) return; await api('/api/arcade/folder-rule', { method: 'POST', body: JSON.stringify({ root: s.dataset.ruleRoot, folder: s.dataset.ruleFolder, system: s.value }) }); toast(`Sorting as ${esc(S.byId[s.value].name)}…`); waitScan(); });
     $$('[data-bios]').forEach((b) => b.onclick = () => { const f = $('#biosFile'); f.value = ''; f.onchange = async () => { const file = f.files[0]; if (!file) return; const want = b.dataset.bios, name = want && /\.pup$/i.test(want) ? want : file.name; toast(`Uploading ${esc(file.name)}…`, 4000); const r = await fetch(`/api/arcade/bios?name=${encodeURIComponent(name)}`, { method: 'PUT', body: file, headers: { 'Content-Type': 'application/octet-stream' } }); const j = await r.json(); toast(r.ok ? `BIOS saved: ${esc(file.name)}` : esc(j.error), 5000); settingsPage('games'); }; f.click(); });
+    $$('[data-recheck]').forEach((b) => b.onclick = async () => { b.disabled = true; b.textContent = 'Checking…'; try { await api('/api/arcade/scan', { method: 'POST' }); } catch {} setTimeout(() => settingsPage('games'), 3000); });
     if ($('#oneVer')) $('#oneVer').onchange = async (e) => { await api('/api/core/settings', { method: 'PUT', body: JSON.stringify({ oneVersion: e.target.checked }) }); S.info.settings.oneVersion = e.target.checked; toast(e.target.checked ? 'Showing one version of each game' : 'Showing every version'); };
     if ($('#artScan')) { $('#artScan').onclick = () => artRun('scan'); $('#artRefresh').onclick = () => artRun('refresh'); $('#artAuto').onchange = async (e) => { await api('/api/arcade/artwork/auto', { method: 'PUT', body: JSON.stringify({ on: e.target.checked }) }); toast(e.target.checked ? 'Missing artwork will be found automatically' : 'Automatic artwork off'); }; }
     artPoll();
