@@ -32,6 +32,7 @@
   const hideBar = () => bar.classList.add('hide');
   const showBar = () => { bar.classList.remove('hide'); clearTimeout(t); t = setTimeout(hideBar, 4000); };
   $('#hot').onmouseenter = showBar;
+  $('#tab').onclick = showBar; $('#tab').onmouseenter = showBar;
   bar.onmouseenter = () => clearTimeout(t);
   bar.onmouseleave = () => { t = setTimeout(hideBar, 1500); };
   addEventListener('keydown', (e) => { if (e.key === 'Escape') showBar(); });

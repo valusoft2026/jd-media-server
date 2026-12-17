@@ -311,7 +311,7 @@ let JD_THEMES = [];
   function sysBadge(s) {
     if (s.mode === 'native' && !s.stream) return `<span class="badge native">JD PLAYER APP</span>`;
     if (s.bios && !s.bios.ok) return `<span class="badge warn">NEEDS BIOS</span>`;
-    if (s.stream) return `<span class="badge native">STREAMS FROM SERVER</span>`;
+    if (s.stream) return `<span class="badge native">STREAMS FROM SERVER${s.id === 'x360' ? ' · EXPERIMENTAL' : ''}</span>`;
     if (s.threads && !window.crossOriginIsolated) return `<span class="badge warn">NEEDS HTTPS</span>`;
     return `<span class="badge ok">READY</span>`;
   }

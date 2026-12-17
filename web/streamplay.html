@@ -10,6 +10,11 @@
   #bar { position: fixed; top: 10px; left: 50%; transform: translate(-50%, 0); display: flex; gap: 8px; align-items: center; z-index: 20;
     background: rgba(12,14,20,.82); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.12); border-radius: 999px; padding: 6px 8px 6px 16px;
     transition: opacity .3s, transform .3s; font-size: 14px; }
+  /* a small handle that never hides: the bar can always be brought back (the game page swallows mouse and keys) */
+  #tab { position: fixed; top: 6px; left: 50%; transform: translateX(-50%); z-index: 19; background: rgba(0,0,0,.55); color: #fff; border: 1px solid rgba(255,255,255,.25);
+    border-radius: 999px; padding: 5px 14px; font: 600 13px system-ui, sans-serif; cursor: pointer; opacity: .55; transition: opacity .2s; }
+  #tab:hover, #tab:focus-visible { opacity: 1; outline: none; }
+  #bar:not(.hide) ~ #tab, #bar:not(.hide) + #tab { opacity: 0; pointer-events: none; }
   #bar.hide { opacity: 0; transform: translate(-50%, -70px); pointer-events: none; }
   #bar b { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #bar button { background: rgba(255,255,255,.1); color: #fff; border: 0; border-radius: 999px; padding: 7px 14px; font: inherit; cursor: pointer; }
@@ -34,6 +39,7 @@
 <body>
 <iframe id="game" title="Game" allow="autoplay; fullscreen; gamepad; keyboard-map; clipboard-write" referrerpolicy="same-origin"></iframe>
 <div id="hot"></div>
+<button id="tab" title="Game menu: Stop, Invite, Full screen, Back">☰ Menu</button>
 <div id="bar">
   <b id="title">Starting…</b>
   <button id="invBtn" hidden>Invite</button><button id="stBtn">Stats</button>
