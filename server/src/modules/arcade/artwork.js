@@ -129,6 +129,8 @@ async function fill(g, ctx) {
       const f = await ctx.fetchArt(ctx.thumbs, 'Named_Logos', ctx.names, path.join(ctx.dir, `${ctx.key}.logo.png`)).catch(() => null);
       take('logo', f, { source: 'libretro-thumbnails', url: 'https://github.com/libretro-thumbnails' });
     }
+    // a Wikipedia cover is replaced on Refresh if a better one turns up (it may show another console's box)
+    if (ctx.force && src.box?.source === 'Wikipedia' && !set.box && fresh.art_box) { try { fs.rmSync(fresh.art_box, { force: true }); } catch {} fresh.art_box = null; delete src.box; db.prepare('UPDATE games SET art_box = NULL WHERE id = ?').run(g.id); }
     // 3/4. Wikipedia cover, Commons logo
     const needWiki = (!have('box') && !set.box) || (!have('logo') && !set.logo);
     if (needWiki && !['arcade', 'mame'].includes(g.system)) {
@@ -203,5 +205,20 @@ function stats() {
       AND COALESCE(art, art_box) IS NULL AND COALESCE(art_user, '') NOT LIKE '%"box"%' ORDER BY system, sort_title LIMIT 200`).all();
   return r;
 }
+
+// One-time: covers fetched from Wikipedia by 0.13.7–0.14 (before the console check) have no source recorded —
+// drop them so the next scan looks again with the console check
+(function recheckOldWikiCovers() {
+  try {
+    const { getSetting, setSetting } = require('../../core/db');
+    if (getSetting('artFix015', false)) return;
+    const since = Date.parse('2026-12-17T15:00:00Z');
+    const rows = db.prepare('SELECT id, art_box FROM games WHERE art_box IS NOT NULL AND art_src IS NULL AND scraped_at >= ?').all(since);
+    for (const r of rows) { try { fs.rmSync(r.art_box, { force: true }); } catch {} }
+    db.prepare('UPDATE games SET art_box = NULL, art_checked = NULL, art_tries = 0, scraped_at = NULL WHERE art_box IS NOT NULL AND art_src IS NULL AND scraped_at >= ?').run(since);
+    setSetting('artFix015', true);
+    if (rows.length) console.log(`[art] ${rows.length} covers from the old Wikipedia lookup will be checked again (now matched by console too)`);
+  } catch (e) { console.warn('[art] recheck:', e.message); }
+})();
 
 module.exports = { KINDS, COL, fill, localMedia, setUser, clearUser, fileFor, flags, stats };
