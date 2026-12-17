@@ -22,7 +22,7 @@ services:
       - CUSTOM_USER=jd
       - PASSWORD=${STREAM_PASSWORD}
       - SUBFOLDER=/stream/ps2/        # served inside JD at https://<jd>/stream/ps2/
-      - DRINODE=${DRINODE}            # draw on the Radeon VII
+      - DRINODE=${DRINODE}            # draw on the graphics card setup.sh picked
       - DRI_NODE=${DRINODE}           # and encode the stream on it (VA-API)
       - SELKIES_ENCODER=h264enc
       - SELKIES_USE_CPU=false|locked  # never fall back to the processor silently
@@ -65,7 +65,7 @@ services:
       - PIXELFLUX_WAYLAND=false
       - DRINODE=${DRINODE}
       - DRI_NODE=${DRINODE}
-      - MESA_VK_DEVICE_SELECT=${GPU_ID}   # Vulkan on the Radeon VII, not the built-in graphics
+      - MESA_VK_DEVICE_SELECT=${GPU_ID}   # Vulkan on that card, not the built-in graphics
       - SELKIES_ENCODER=h264enc
       - SELKIES_USE_CPU=false|locked
       - HARDEN_DESKTOP=true
@@ -101,7 +101,7 @@ services:
       - PIXELFLUX_WAYLAND=false
       - DRINODE=${DRINODE}
       - DRI_NODE=${DRINODE}
-      - MESA_VK_DEVICE_SELECT=${GPU_ID}   # Vulkan on the Radeon VII, not the built-in graphics
+      - MESA_VK_DEVICE_SELECT=${GPU_ID}   # Vulkan on that card, not the built-in graphics
       - SELKIES_ENCODER=h264enc
       - SELKIES_USE_CPU=false|locked
       - HARDEN_DESKTOP=true

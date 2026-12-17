@@ -14,9 +14,15 @@ JD_DATA=$(docker inspect $JD --format '{{range .Mounts}}{{if eq .Destination "/d
 [ -n "$JD_DATA" ] || { echo "Couldn't find JD's /data folder"; exit 1; }
 [ -n "$GAMES_HOST" ] || { echo "Couldn't find JD's /games folder"; exit 1; }
 
-# The Radeon VII is the card at PCI 03:00.0; use its render node (not the Ryzen's built-in graphics)
-RV=$(ls -l /dev/dri/by-path/ 2>/dev/null | awk '/0000:03:00.0-render/ {print $NF}' | sed 's#.*/##')
-[ -n "$RV" ] || RV=$(for n in /sys/class/drm/renderD*; do echo "$(cat $n/device/mem_info_vram_total 2>/dev/null || echo 0) $(basename $n)"; done | sort -nr | head -n1 | awk '{print $2}')
+# Which graphics card: an NVIDIA card if there is one, otherwise the AMD/Intel card with the most video memory
+# (so the processor's built-in graphics is never picked). Works the same after swapping cards — just run setup.sh again.
+RV=""; GPU_VENDOR=""
+for n in /sys/class/drm/renderD*; do [ "$(cat $n/device/vendor 2>/dev/null)" = "0x10de" ] && { RV=$(basename $n); GPU_VENDOR=nvidia; break; }; done
+if [ -z "$RV" ]; then
+  RV=$(for n in /sys/class/drm/renderD*; do echo "$(cat $n/device/mem_info_vram_total 2>/dev/null || echo 0) $(basename $n)"; done | sort -nr | head -n1 | awk '{print $2}')
+  case "$(cat /sys/class/drm/$RV/device/vendor 2>/dev/null)" in 0x1002) GPU_VENDOR=amd ;; 0x8086) GPU_VENDOR=intel ;; *) GPU_VENDOR=other ;; esac
+fi
+[ -n "$RV" ] || { echo "No graphics card found under /dev/dri"; exit 1; }
 DRINODE=/dev/dri/$RV
 GPU_ID=$(printf '%s:%s' "$(sed 's/^0x//' /sys/class/drm/$RV/device/vendor 2>/dev/null)" "$(sed 's/^0x//' /sys/class/drm/$RV/device/device 2>/dev/null)")
 
@@ -35,6 +41,7 @@ GAMES_HOST=$GAMES_HOST
 DRINODE=$DRINODE
 JD_DATA=$JD_DATA
 GPU_ID=$GPU_ID
+GPU_VENDOR=$GPU_VENDOR
 COMPOSE_PROFILES=$PROFILES
 ENV
 chmod 600 .env
@@ -64,9 +71,19 @@ done
 
 echo "JD network: $JD_NETWORK"
 echo "Games:      $GAMES_HOST  (read-only)"
-echo "Radeon:     $DRINODE ($GPU_ID)"
+echo "Graphics:   $DRINODE ($GPU_VENDOR $GPU_ID)"
 echo "Consoles:   PS2${PROFILES:+, $PROFILES}"
 echo "JD data:    $JD_DATA"
+# NVIDIA: the consoles need Docker's NVIDIA support (drawing + NVENC video encoding); AMD/Intel use /dev/dri as is
+if [ "$GPU_VENDOR" = nvidia ]; then
+  docker info 2>/dev/null | grep -qi nvidia || { echo "NVIDIA card found, but Docker can't use it yet. Install the NVIDIA driver and the NVIDIA Container Toolkit first, then run setup.sh again."; exit 1; }
+  { echo "# made by setup.sh for the NVIDIA card — deleted again if you go back to AMD/Intel"; echo "services:"
+    for svc in jd-pcsx2 jd-xenia jd-rpcs3; do
+      printf '  %s:\n    environment:\n      - NVIDIA_DRIVER_CAPABILITIES=all\n      - NVIDIA_VISIBLE_DEVICES=all\n    deploy:\n      resources:\n        reservations:\n          devices:\n            - driver: nvidia\n              count: all\n              capabilities: [gpu, video, graphics, compute, utility]\n' "$svc"
+    done; } > docker-compose.override.yml
+else
+  rm -f docker-compose.override.yml
+fi
 docker compose up -d --build
 # sound: point each console's programs at the container's sound server (the game launcher starts them without it)
 for pair in "jd-pcsx2:pcsx2-config" "jd-xenia:xenia-config" "jd-rpcs3:rpcs3-config"; do
