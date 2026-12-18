@@ -112,8 +112,13 @@ def launch(rom):
     log = open(f'/config/{EMU}-last.log', 'ab')
     if EMU == 'rpcs3' and not ps3_firmware_ready():
         if not (FIRMWARE and os.path.exists(FIRMWARE)): raise ValueError('Add the PS3 system software (PS3UPDAT.PUP) to the BIOS folder first')
-        install_firmware(log)
-        raise ValueError('Setting up the PS3 system software (first time only) — try again in about 2 minutes')
+        # first time: run RPCS3's installer on the stream's screen, so its questions/"OK" can be clicked in JD
+        stop()
+        state.update(proc=subprocess.Popen(['/usr/local/bin/emu', '--installfw', FIRMWARE], cwd='/config', env=session_env(),
+                     preexec_fn=lambda: (os.setsid(), os.setgroups(player_groups()), os.setgid(GID), os.setuid(UID)), stdout=log, stderr=subprocess.STDOUT),
+                     rom='PS3 system software (first time)', started=time.time())
+        print('[broker] installing the PS3 system software on the stream screen', flush=True)
+        return
     args = command(real)
     state.update(proc=subprocess.Popen(args, cwd='/config', env=session_env(), preexec_fn=drop, stdout=log, stderr=subprocess.STDOUT), rom=real, started=time.time())
     print(f'[broker] started {os.path.basename(real)}', flush=True)
