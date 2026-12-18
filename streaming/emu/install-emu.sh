@@ -21,7 +21,9 @@ cp -a /tmp/x/. /opt/emu/
 if [ -x /opt/emu/squashfs-root/AppRun ]; then BIN=/opt/emu/squashfs-root/AppRun
 else BIN=$(find /opt/emu -type f \( -name 'xenia_canary' -o -name 'xenia-canary' -o -name 'xenia_canary*' -o -name 'rpcs3' \) ! -name '*.so*' | sort | head -n1); fi
 [ -n "$BIN" ] || { echo "Couldn't find the $EMU program in the download"; find /opt/emu | head -50; exit 1; }
-chmod +x "$BIN"; ln -sf "$BIN" /usr/local/bin/emu
+chmod +x "$BIN"
+# a small script, not a shortcut: AppImage launchers look for their files next to themselves ($0)
+printf '#!/bin/sh\nexec "%s" "$@"\n' "$BIN" > /usr/local/bin/emu; chmod +x /usr/local/bin/emu
 [ "$EMU" = xenia ] && touch "$(dirname "$BIN")/portable.txt" 2>/dev/null || true
 chown -R 1000:1000 /opt/emu; rm -rf /tmp/x /tmp/emu.pkg
 echo "$EMU program: $BIN"
