@@ -52,9 +52,10 @@ def session_env():
     if xa: env['XAUTHORITY'] = xa
     for k, v in os.environ.items():
         if k.startswith(('MESA_', 'RADV_', 'VK_', 'XENIA_')): env[k] = v
-    # Selkies' controller hook: without it the browser's gamepads (js0-js3) look dead to SDL/evdev
-    pre = [l for l in ('/usr/lib/selkies_input_interposer.so', '/usr/lib/selkies_joystick_interposer.so', '/opt/lib/libudev.so.1.0.0-fake') if os.path.exists(l)]
-    if pre: env['LD_PRELOAD'] = ':'.join(dict.fromkeys(pre + [x for x in env.get('LD_PRELOAD', '').split(':') if x]))
+    # Selkies' controller hook, exactly as the PS2 container runs it: the hook finds the browser pads' sockets in XDG_RUNTIME_DIR
+    pre = [l for l in ('/usr/lib/selkies_input_interposer.so', '/opt/lib/libudev.so.1.0.0-fake') if os.path.exists(l)]
+    if pre: env['LD_PRELOAD'] = ':'.join(pre)
+    if os.path.exists('/config/.XDG/selkies_js0.sock'): env['XDG_RUNTIME_DIR'] = '/config/.XDG'
     env.update(HOME='/config', USER='abc')
     return env
 
