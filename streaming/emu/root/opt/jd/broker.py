@@ -110,6 +110,30 @@ def stop():
     except Exception: pass
     state.update(proc=None, rom=None, started=0)
 
+PAD_KEYS = [('Left Stick Left','LS X-'),('Left Stick Down','LS Y-'),('Left Stick Right','LS X+'),('Left Stick Up','LS Y+'),
+            ('Right Stick Left','RS X-'),('Right Stick Down','RS Y-'),('Right Stick Right','RS X+'),('Right Stick Up','RS Y+'),
+            ('Start','Start'),('Select','Back'),('PS Button','Guide'),('Square','West'),('Cross','South'),('Circle','East'),('Triangle','North'),
+            ('Left','Left'),('Down','Down'),('Right','Right'),('Up','Up'),('R1','RB'),('R2','RT'),('R3','RS'),('L1','LB'),('L2','LT'),('L3','LS')]
+
+def pad_config():
+    """Players 1-4 = the stream's four virtual pads (SDL sees Selkies' pads as Xbox 360 controllers), so any browser controller works."""
+    path = '/config/.config/rpcs3/input_configs/global/Default.yml'
+    try:
+        if 'Xbox 360 Controller 1' in open(path).read(): return
+    except Exception: pass
+    out = []
+    for n in range(1, 8):
+        out.append(f'Player {n} Input:')
+        if n <= 4:
+            out += ['  Handler: SDL', f'  Device: Xbox 360 Controller {n}', '  Config:'] + [f'    {k}: {v}' for k, v in PAD_KEYS]
+        else:
+            out += ['  Handler: "Null"', '  Device: "Null"']
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    open(path, 'w').write('\n'.join(out) + '\n')
+    try: os.chown(path, UID, GID)
+    except Exception: pass
+    print('[broker] wrote PS3 controller setup (4 stream pads)', flush=True)
+
 def launch(rom):
     real = os.path.realpath(rom)
     if not (real.startswith(ROOT + os.sep) and os.path.exists(real)): raise ValueError('That game isn\'t in the games folder')
@@ -127,6 +151,7 @@ def launch(rom):
                      rom='PS3 system software (first time)', started=time.time())
         print('[broker] installing the PS3 system software on the stream screen', flush=True)
         return
+    if EMU == 'rpcs3': pad_config()
     args = command(real)
     state.update(proc=subprocess.Popen(args, cwd='/config', env=session_env(), preexec_fn=drop, stdout=log, stderr=subprocess.STDOUT), rom=real, started=time.time())
     print(f'[broker] started {os.path.basename(real)}', flush=True)
