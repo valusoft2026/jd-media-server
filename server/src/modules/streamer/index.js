@@ -367,5 +367,34 @@ r.put('/ps2/bios/upload', auth.requireAdmin, express.raw({ type: () => true, lim
   res.json({ ok: true, file: name, ...ps2BiosInfo(req.body) });
 });
 
+// ---- idle stop: a console nobody is connected to stops after STREAM_IDLE_MIN minutes (default 30),
+// so a forgotten game (e.g. PS3, ~7 CPU cores) doesn't keep loading the server. Also catches a game left
+// running in a container after JD itself restarted (JD has no session for it then).
+const IDLE_MS = Math.max(5, Number(process.env.STREAM_IDLE_MIN) || 30) * 60000;
+const orphanSince = {};
+setInterval(async () => {
+  const now = Date.now();
+  for (const s of [...sessions.values()]) {
+    if (s.sockets.size) { s.emptySince = 0; continue; }
+    if (!s.emptySince) { s.emptySince = now; continue; }
+    if (now - s.emptySince < IDLE_MS) continue;
+    const c = cfg(s.platform);
+    endSession(s.platform);
+    if (c) await broker(c, 'DELETE', '/launch').catch(() => {});
+    console.log(`[stream] ${s.platform}: stopped ${s.title} (nobody connected for ${Math.round(IDLE_MS / 60000)} min)`);
+  }
+  for (const id of ['x360', 'ps3']) {
+    const c = cfg(id);
+    if (!c || sessions.get(id)) { delete orphanSince[id]; continue; }
+    const st = await broker(c, 'GET', '/status', null, 3000).then((r) => r.body).catch(() => null);
+    if (!st || !st.active) { delete orphanSince[id]; continue; }
+    if (!orphanSince[id]) { orphanSince[id] = now; continue; }
+    if (now - orphanSince[id] < IDLE_MS) continue;
+    await broker(c, 'DELETE', '/launch').catch(() => {});
+    delete orphanSince[id];
+    console.log(`[stream] ${id}: stopped a game left running with no JD session (${st.rom_name || 'unknown'})`);
+  }
+}, 60000).unref();
+
 const sessionsInfo = () => [...sessions.values()].map((s) => ({ platform: s.platform, title: s.title, by: s.ownerName, players: [...s.users].map((u) => `${s.names.get(u)}${s.slots.get(u) ? ' (P' + s.slots.get(u) + ')' : ' (watching)'}`), mins: Math.round((Date.now() - s.started) / 60000), connections: s.sockets.size }));
 module.exports = { router: r, proxy, upgrade, platformFor, ps2BiosInfo, ps2BiosList, syncPs2Bios, sessionsInfo };
