@@ -24,6 +24,8 @@ services:
       - SUBFOLDER=/stream/ps2/        # served inside JD at https://<jd>/stream/ps2/
       - DRINODE=${DRINODE}            # draw on the graphics card setup.sh picked
       - DRI_NODE=${DRINODE}           # and encode the stream on it (VA-API)
+      - SELKIES_MANUAL_WIDTH=${STREAM_WIDTH:-1920}   # consoles output 720p/1080p; a 4K-ish desktop stream only adds lag
+      - SELKIES_MANUAL_HEIGHT=${STREAM_HEIGHT:-1080}
       - SELKIES_ENCODER=h264enc
       - SELKIES_USE_CPU=false|locked  # never fall back to the processor silently
       # Desktop locked down piece by piece (HARDEN_DESKTOP would also turn off sudo, which RomM's broker needs to start PCSX2)
@@ -65,6 +67,8 @@ services:
       - PIXELFLUX_WAYLAND=false
       - DRINODE=${DRINODE}
       - DRI_NODE=${DRINODE}
+      - SELKIES_MANUAL_WIDTH=${STREAM_WIDTH:-1920}   # consoles output 720p/1080p; a 4K-ish desktop stream only adds lag
+      - SELKIES_MANUAL_HEIGHT=${STREAM_HEIGHT:-1080}
       - MESA_VK_DEVICE_SELECT=${GPU_ID}   # Vulkan on that card, not the built-in graphics
       - SELKIES_ENCODER=h264enc
       - SELKIES_USE_CPU=false|locked
@@ -101,6 +105,8 @@ services:
       - PIXELFLUX_WAYLAND=false
       - DRINODE=${DRINODE}
       - DRI_NODE=${DRINODE}
+      - SELKIES_MANUAL_WIDTH=${STREAM_WIDTH:-1920}   # consoles output 720p/1080p; a 4K-ish desktop stream only adds lag
+      - SELKIES_MANUAL_HEIGHT=${STREAM_HEIGHT:-1080}
       - MESA_VK_DEVICE_SELECT=${GPU_ID}   # Vulkan on that card, not the built-in graphics
       - SELKIES_ENCODER=h264enc
       - SELKIES_USE_CPU=false|locked
