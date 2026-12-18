@@ -100,6 +100,11 @@ def stop():
         if p.poll() is None:
             try: os.killpg(p.pid, signal.SIGKILL)
             except Exception: pass
+    # also sweep any stray emulator left over (e.g. one opened by hand), and RPCS3's single-instance lock
+    subprocess.run(['pkill', '-KILL', '-f', '/opt/emu'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.5)
+    try: os.remove('/config/.cache/rpcs3/RPCS3.buf')
+    except Exception: pass
     state.update(proc=None, rom=None, started=0)
 
 def launch(rom):
