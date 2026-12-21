@@ -69,8 +69,7 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("jd", MODE_PRIVATE);
         root = new FrameLayout(this);
         web = new WebView(this);
-        // speed: draw on the GPU, keep the renderer at high priority, no overscroll glow
-        web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        // keep the page's renderer at high priority, no overscroll glow (a forced hardware layer made videos black and scrolling slow)
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
@@ -86,7 +85,6 @@ public class MainActivity extends Activity {
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
-        if (Build.VERSION.SDK_INT >= 23) s.setOffscreenPreRaster(true);
         s.setUserAgentString(s.getUserAgentString() + " JDApp/" + version() + (isTv() ? " JDTV" : ""));
         android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
 
