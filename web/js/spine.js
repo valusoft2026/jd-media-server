@@ -95,13 +95,26 @@
     $$('#spine .sp-sec').forEach((x) => x.classList.toggle('open', x.dataset.s === id));
     fillKids(id);
   }
+  const isTV = () => document.documentElement.classList.contains('tv');
   let closeT = 0;
-  const expand = (on) => { clearTimeout(closeT); const el = $('#spine'); if (!el) return; if (on) el.classList.add('wide'); else closeT = setTimeout(() => { el.classList.remove('wide'); const c = current(); if (c) setOpen(c.id); }, 160); };
+  const expand = (on) => { clearTimeout(closeT); const el = $('#spine'); if (!el) return; if (on) el.classList.add('wide'); else closeT = setTimeout(() => { el.classList.remove('wide'); const c = current(); if (c) setOpen(c.id); }, isTV() ? 0 : 160); };
   function wire(el) {
     el.addEventListener('mouseenter', () => expand(true));
     el.addEventListener('mouseleave', () => { if (!el.contains(document.activeElement)) expand(false); });
-    el.addEventListener('focusin', (e) => { expand(true); const sec = e.target.closest('.sp-sec'); if (sec && e.target.classList.contains('sp-i')) setOpen(sec.dataset.s); });
-    el.addEventListener('focusout', () => setTimeout(() => { if (!el.contains(document.activeElement) && !el.matches(':hover')) expand(false); }, 0));
+    el.addEventListener('focusin', (e) => {
+      if (isTV()) {
+        // TV: the menu slides in from the left edge. Coming in, land on the section you're in (not whatever row was nearest);
+        // Up/Down then walks the main sections only — OK opens a section and its list, Right goes back to the page
+        if (!el.classList.contains('wide')) {
+          expand(true);
+          const c = current(), target = c && $(`#spine .sp-sec[data-s="${c.id}"] > .sp-i`);
+          if (target && target !== e.target && !e.target.classList.contains('sp-k')) { target.focus({ preventScroll: true }); return; }
+        }
+        expand(true); return;
+      }
+      expand(true); const sec = e.target.closest('.sp-sec'); if (sec && e.target.classList.contains('sp-i')) setOpen(sec.dataset.s);
+    });
+    el.addEventListener('focusout', () => setTimeout(() => { if (!el.contains(document.activeElement) && (isTV() || !el.matches(':hover'))) expand(false); }, 0));
     el.addEventListener('click', (e) => {
       const a = e.target.closest('.sp-i'); if (!a) return;
       const sec = a.closest('.sp-sec');

@@ -41,3 +41,14 @@ html.tv .fcard:focus-visible b, html.tv .fcard:focus-visible strong, html.tv .wc
 html.tv .ph:focus-visible { z-index: 3; position: relative; transform: scale(1.05); }
 /* everything else steps back while you browse */
 html.tv :is(.fgrid, .wgrid, .pgrid, .agrid, .jrow, .memgrid):has(:focus-visible) > :not(:focus-visible):not(:has(:focus-visible)) { opacity: .55; }
+/* Side menu on a TV: hidden while you browse (the page gets the whole screen); press Left at the edge to slide it in */
+html.tv #spine:not(.wide) { transform: translateX(-100%); box-shadow: none; }
+html.tv #spine { transition: transform .12s ease-out, width 0s !important; }
+html.tv #spine.wide { width: 340px; }
+html.tv body.spine main, html.tv body.spine .top { padding-left: 36px; }
+/* a slim hint on the left edge so you know the menu is there */
+html.tv body.spine::before { content: ""; position: fixed; left: 0; top: 30%; bottom: 30%; width: 5px; border-radius: 0 6px 6px 0; background: var(--accent); opacity: .5; z-index: 39; }
+/* Live TV: a Full screen button right above the guide (also: OK on the playing channel, or Play/Pause on the remote) */
+.tvonly { display: none !important; }
+html.tv .tvonly { display: inline-flex !important; }
+html.tv #tvFs2 { background: var(--accent); color: #04120F; font-weight: 800; }

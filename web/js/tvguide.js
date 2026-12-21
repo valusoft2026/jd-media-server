@@ -116,7 +116,7 @@
         <div class="tvplayer" id="tvPlayer"><video id="tvV" playsinline autoplay></video><button class="tvfs nav" id="tvFs" title="Full screen (F)">⛶ Full screen</button><div class="tvbanner" id="tvBanner" hidden></div></div>
         <div class="tvnow" id="tvNow"><h2>Pick a channel</h2><div class="tip">Click a channel to watch it here. Click it again (or press Enter twice) for full screen.</div></div>
       </section>
-      <div class="tvbar"><button class="chip nav${!st.fav && !st.group ? ' on' : ''}" data-gr="">All</button><button class="chip nav${st.fav ? ' on' : ''}" data-gr="★">★ Favorites</button>
+      <div class="tvbar"><button class="chip nav tvonly" id="tvFs2">⛶ Full screen</button><button class="chip nav${!st.fav && !st.group ? ' on' : ''}" data-gr="">All</button><button class="chip nav${st.fav ? ' on' : ''}" data-gr="★">★ Favorites</button>
         ${groups.filter((g) => g.name).slice(0, 40).map((g) => `<button class="chip nav${st.group === g.name ? ' on' : ''}" data-gr="${esc(g.name)}">${esc(g.name)} <small>${g.n}</small></button>`).join('')}
         <label class="search small"><input id="tvQ" class="nav" placeholder="Find a channel" value="${esc(st.q)}"></label>
         <a class="chip nav" href="#/tv/recordings">● Recordings</a><button class="chip nav" id="gPrev">◂ Earlier</button><button class="chip nav" id="gNowB">Now</button><button class="chip nav" id="gNext">Later ▸</button></div>
@@ -176,10 +176,12 @@
 
   // ---------- full screen: button, F key, double-click; Up/Down change channel while full screen ----------
   const fs = () => { const p = $('#tvPlayer'); if (!p) return; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else p.requestFullscreen?.().catch(() => {}); };
-  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#tvFs')) fs(); });
+  document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('#tvFs, #tvFs2')) fs(); });
   document.addEventListener('keydown', (e) => {
     if (!$('#tvPlayer') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return;
     if (e.key === 'f' || e.key === 'F') { e.preventDefault(); fs(); return; }
+    // TV remote: Play/Pause or the ☰ menu button = full screen from anywhere on the Live TV page
+    if (document.documentElement.classList.contains('tv') && cur && (e.key === 'MediaPlayPause' || e.key === 'ContextMenu' || e.key === 'MediaPlay') && document.fullscreenElement !== $('#tvPlayer')) { e.preventDefault(); e.stopPropagation(); fs(); return; }
     if (document.fullscreenElement !== $('#tvPlayer') || !cur || !st.channels.length) return;
     const step = e.key === 'ArrowUp' || e.key === 'ChannelUp' || e.key === 'PageUp' ? -1 : e.key === 'ArrowDown' || e.key === 'ChannelDown' || e.key === 'PageDown' ? 1 : 0;
     if (!step) return;
