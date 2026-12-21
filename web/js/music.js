@@ -266,14 +266,20 @@
   const SCOPES = 'streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative user-library-read user-top-read';
   const spRedirect = () => `${location.origin}/music-callback`;
   const spStore = () => { try { return JSON.parse(localStorage.getItem('jd.spotify') || 'null'); } catch { return null; } };
+  // the sign-in lives with your JD account on the server: connect on any screen, every screen you sign in on has it
+  const spSave = (t) => { localStorage.setItem('jd.spotify', JSON.stringify(t)); api('/api/music/spotify/session', { method: 'PUT', body: JSON.stringify(t) }).catch(() => {}); };
+  const spPull = async () => { try { const t = await api('/api/music/spotify/session'); if (t && t.refresh) { localStorage.setItem('jd.spotify', JSON.stringify(t)); return t; } } catch {} return null; };
+  const spForget = () => { localStorage.removeItem('jd.spotify'); api('/api/music/spotify/session', { method: 'DELETE' }).catch(() => {}); };
   async function spToken() {
-    const t = spStore(); if (!t) throw new Error('not connected');
+    let t = spStore() || await spPull(); if (!t) throw new Error('not connected');
+    if (Date.now() < t.exp - 60e3) return t.access;
+    t = (await spPull()) || t;   // another screen may already have refreshed it
     if (Date.now() < t.exp - 60e3) return t.access;
     const c = await cfg();
     const r = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: t.refresh, client_id: c.spotify.clientId }) });
     const j = await r.json();
-    if (!r.ok) { localStorage.removeItem('jd.spotify'); throw new Error('Spotify sign-in expired — connect again'); }
-    localStorage.setItem('jd.spotify', JSON.stringify({ access: j.access_token, refresh: j.refresh_token || t.refresh, exp: Date.now() + j.expires_in * 1000 }));
+    if (!r.ok) { spForget(); throw new Error('Spotify sign-in expired — connect again'); }
+    spSave({ access: j.access_token, refresh: j.refresh_token || t.refresh, exp: Date.now() + j.expires_in * 1000 });
     return j.access_token;
   }
   const sp = async (p, o = {}) => {
@@ -342,13 +348,13 @@
     if (location.hash !== _h) return false;
     if (!c.spotify) { view.innerHTML = `${tabs('spotify')}${setupNote('Spotify', 'a free Spotify developer app (2 minutes)')}`; return false; }
     if (!window.isSecureContext) { view.innerHTML = `${tabs('spotify')}<div class="panel"><h3>Open JD with https to use Spotify</h3><div class="tip">Spotify only signs in on a secure address. Use your https address (for example https://media.danielholmstock.com) on this device.</div></div>`; return false; }
-    if (!spStore()) { view.innerHTML = `${tabs('spotify')}<div class="panel"><h3>Connect Spotify on this device</h3><div class="tip">Plays full songs and your playlists right here. Needs Spotify Premium; each person signs in with their own account.</div><button class="btn primary nav" id="spGo" style="margin-top:12px">Connect Spotify</button></div>`; $('#spGo').onclick = spConnect; return false; }
+    if (!spStore() && !(await spPull())) { view.innerHTML = `${tabs('spotify')}<div class="panel"><h3>Connect Spotify</h3><div class="tip">Plays full songs and your playlists right here. Needs Spotify Premium; each person signs in with their own account.</div><button class="btn primary nav" id="spGo" style="margin-top:12px">Connect Spotify</button></div>`; $('#spGo').onclick = spConnect; return false; }
     return true;
   }
   function spHeader(q) {
     view.innerHTML = `${tabs('spotify')}<form class="wsearch" id="sF"><input class="inp nav" id="sQ" placeholder="Search songs, artists, albums, playlists" value="${esc(q || '')}" autocomplete="off"><button class="btn primary nav">Search</button><button type="button" class="btn nav" id="spOut">Disconnect</button></form><div id="sBody"><div class="tip">Loading…</div></div>`;
     $('#sF').onsubmit = (e) => { e.preventDefault(); const v = $('#sQ').value.trim(); location.hash = v ? '#/music/spotify/search/' + encodeURIComponent(v) : '#/music/spotify'; };
-    $('#spOut').onclick = () => { localStorage.removeItem('jd.spotify'); SP.player?.disconnect(); SP.player = null; SP.device = null; spotifyPage(); };
+    $('#spOut').onclick = () => { spForget(); SP.player?.disconnect(); SP.player = null; SP.device = null; spotifyPage(); };
     return $('#sBody');
   }
   async function spotifyPage(q) {

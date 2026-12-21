@@ -13,6 +13,17 @@ const UA = 'JDMediaServer/1.0 (+https://github.com/valusoft2026)';
 const fail = (res, code, error) => res.status(code).json({ error });
 const online = () => getSetting('allowInternet', true) !== false;
 
+// ---------- Spotify sign-in kept per JD user: connect once, every screen signed in as you gets it ----------
+const spKey = (req) => 'spotify.user.' + req.user.id;
+r.get('/spotify/session', (req, res) => res.json(getSetting(spKey(req), null)));
+r.put('/spotify/session', json, (req, res) => {
+  const b = req.body || {};
+  if (typeof b.refresh !== 'string' || b.refresh.length > 2000 || typeof b.access !== 'string' || b.access.length > 4000) return fail(res, 400, 'bad token');
+  setSetting(spKey(req), { access: b.access, refresh: b.refresh, exp: Number(b.exp) || 0 });
+  res.json({ ok: true });
+});
+r.delete('/spotify/session', (req, res) => { setSetting(spKey(req), null); res.json({ ok: true }); });
+
 // ---------- setup (admin) ----------
 const conf = () => ({
   spotifyClientId: getSetting('spotifyClientId', ''),
