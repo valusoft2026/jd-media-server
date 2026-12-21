@@ -28,7 +28,7 @@
   }
   function focus(el) {
     el.focus({ preventScroll: true });
-    el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: document.documentElement.classList.contains('tv') ? 'auto' : 'smooth' });
   }
   const typing = () => { const t = document.activeElement; return t && (t.tagName === 'INPUT' && t.type !== 'checkbox' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA'); };
   const fire = (name) => document.dispatchEvent(new CustomEvent('nav:' + name));

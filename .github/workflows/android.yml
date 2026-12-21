@@ -37,4 +37,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view "${{ inputs.release }}" >/dev/null 2>&1 || gh release create "${{ inputs.release }}" --title "JD Media Server apps ${{ inputs.version }}" --notes "Apps for Mac, Windows and Fire TV / Android."
-          gh release upload "${{ inputs.release }}" JD-Media-Server-App-*.apk --clobber
+          gh release view "${{ inputs.release }}" --json assets -q '.assets[].name' | grep -E '^JD-Media-Server-App-.*\.apk$' | grep -v "${{ inputs.version }}" | xargs -r -I{} gh release delete-asset "${{ inputs.release }}" {} -y
+          cp "JD-Media-Server-App-${{ inputs.version }}.apk" JD-Media-Server-TV.apk   # fixed name: media.danielholmstock.com/tv always gets the newest
+          gh release upload "${{ inputs.release }}" "JD-Media-Server-App-${{ inputs.version }}.apk" JD-Media-Server-TV.apk --clobber

@@ -60,6 +60,7 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private long lastBack = 0;
     private WebChromeClient chrome;
+    private boolean handedOff = false;   // we opened another app (Netflix, a link) on purpose: don't close behind it
 
     @Override
     protected void onCreate(Bundle b) {
@@ -68,6 +69,10 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("jd", MODE_PRIVATE);
         root = new FrameLayout(this);
         web = new WebView(this);
+        // speed: draw on the GPU, keep the renderer at high priority, no overscroll glow
+        web.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         immersive();
@@ -80,6 +85,8 @@ public class MainActivity extends Activity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        if (Build.VERSION.SDK_INT >= 23) s.setOffscreenPreRaster(true);
         s.setUserAgentString(s.getUserAgentString() + " JDApp/" + version() + (isTv() ? " JDTV" : ""));
         android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
 
@@ -149,6 +156,7 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> web.loadUrl("file:///android_asset/setup.html?msg=" + Uri.encode(msg) + "&last=" + Uri.encode(prefs.getString("server", "")) + "&v=" + Uri.encode(version())));
     }
     private void openExternal(String url) {
+        handedOff = true;
         try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (ActivityNotFoundException ignored) {}
     }
 
@@ -160,14 +168,14 @@ public class MainActivity extends Activity {
             if (e.getAction() != KeyEvent.ACTION_UP) return true;
             if (fullView != null) { chrome.onHideCustomView(); return true; }
             if (web.getUrl() != null && web.getUrl().startsWith("file:")) {
-                if (!prefs.getString("server", "").isEmpty()) web.loadUrl(prefs.getString("server", "")); else finish();
+                if (!prefs.getString("server", "").isEmpty()) web.loadUrl(prefs.getString("server", "")); else quit();
                 return true;
             }
             // JD handles Back itself (closes menus, goes up a level); on the home screen, Back twice leaves the app
             web.evaluateJavascript("(function(){var h=location.hash||'#/';document.dispatchEvent(new CustomEvent('nav:back'));return h;})()", (h) -> {
                 boolean home = h == null || h.equals("\"#/\"") || h.equals("\"\"") || h.equals("\"#\"");
                 long now = System.currentTimeMillis();
-                if (home) { if (now - lastBack < 1500) finish(); lastBack = now; }
+                if (home) { if (now - lastBack < 1500) quit(); lastBack = now; }
             });
             return true;
         }
@@ -188,7 +196,7 @@ public class MainActivity extends Activity {
                     if (Build.VERSION.SDK_INT >= 21) i = pm.getLeanbackLaunchIntentForPackage(pkg);
                     if (i == null) i = pm.getLaunchIntentForPackage(pkg);
                 }
-                if (i != null) { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); }
+                if (i != null) { handedOff = true; i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); }
                 else if (url != null && !url.isEmpty()) openExternal(url);
             });
         }
@@ -261,6 +269,22 @@ public class MainActivity extends Activity {
         } catch (Exception e) { return null; }
     }
 
-    @Override protected void onResume() { super.onResume(); web.onResume(); immersive(); }
+    @Override protected void onResume() { super.onResume(); handedOff = false; web.onResume(); web.resumeTimers(); immersive(); }
     @Override protected void onPause() { web.onPause(); super.onPause(); }
+    /** Home button / switching away closes JD completely (no music, games or streams left running in the background),
+     *  except when JD itself opened another app (Netflix etc.), so Back returns to JD. */
+    @Override protected void onStop() {
+        super.onStop();
+        if (!handedOff && !isChangingConfigurations()) quit();
+        else web.pauseTimers();
+    }
+    private void quit() {
+        try { web.loadUrl("about:blank"); web.stopLoading(); } catch (Exception ignored) {}
+        if (Build.VERSION.SDK_INT >= 21) finishAndRemoveTask(); else finish();
+    }
+    @Override protected void onDestroy() {
+        try { root.removeAllViews(); web.destroy(); } catch (Exception ignored) {}
+        super.onDestroy();
+        if (isFinishing()) android.os.Process.killProcess(android.os.Process.myPid());   // nothing of JD keeps running
+    }
 }
