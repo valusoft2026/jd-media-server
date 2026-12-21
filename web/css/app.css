@@ -71,6 +71,8 @@ body { background: transparent; }
 .top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
   padding: 14px clamp(16px, 3vw, 44px); background: color-mix(in srgb, var(--bg) 55%, transparent); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); border-bottom: 1px solid var(--line); }
 @media (max-width: 760px) { .top { position: static; } }
+/* keyboard / remote focus never lands hidden under the sticky top bar */
+html { scroll-padding-top: 120px; scroll-padding-bottom: 40px; }
 .brand { display: flex; align-items: center; gap: 10px; font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 19px; letter-spacing: .05em; white-space: nowrap; }
 .brand .logo, #spine .sp-brand .logo { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #04120F;
   background: linear-gradient(135deg, var(--accent), #7C3AED); box-shadow: 0 6px 20px -6px var(--accent); font-size: 14px; }

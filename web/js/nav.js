@@ -28,7 +28,10 @@
   }
   function focus(el) {
     el.focus({ preventScroll: true });
-    el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: document.documentElement.classList.contains('tv') ? 'auto' : 'smooth' });
+    // near the top of the page: show the very top (title bar, view switches) rather than leaving it scrolled off
+    const tv = document.documentElement.classList.contains('tv');
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: tv ? 'auto' : 'smooth' });
+    if (!el.closest('#spine, .modal') && el.getBoundingClientRect().top + window.scrollY < window.innerHeight * 0.5) window.scrollTo({ top: 0, behavior: tv ? 'auto' : 'smooth' });
   }
   const typing = () => { const t = document.activeElement; return t && (t.tagName === 'INPUT' && t.type !== 'checkbox' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA'); };
   const fire = (name) => document.dispatchEvent(new CustomEvent('nav:' + name));

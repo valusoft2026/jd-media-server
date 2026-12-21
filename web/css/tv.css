@@ -17,3 +17,7 @@ html.tv .mi:focus-visible { text-shadow: none; }
 /* no mouse on a TV */
 html.tv ::-webkit-scrollbar { display: none; }
 html.tv body { cursor: none; overflow-x: hidden; }
+/* on a TV the top bar scrolls away with the page instead of covering rows (and the All / Folders switch) */
+html.tv .top { position: relative; }
+html.tv { scroll-padding-top: 24px; }
+html.tv #vview, html.tv .seg { font-size: 1.1em; }
