@@ -330,7 +330,7 @@
     const load = (t) => {
       if (info.mode === 'direct') { if (!v.src) v.src = info.url; v.currentTime = t; return; }
       P.offset = t;
-      v.src = `${info.url}?t=${t.toFixed(1)}&${capQs()}&h=${Math.min(2160, screen.height * devicePixelRatio || 1080)}${P.sw ? '&sw=1' : ''}`;
+      v.src = `${info.url}?t=${t.toFixed(1)}&${P.force ? 'force=1' : capQs()}&h=${Math.min(2160, screen.height * devicePixelRatio || 1080)}${P.sw ? '&sw=1' : ''}`;
       // if the converted picture doesn't start, try once more converting on the processor
       clearTimeout(P.wd);
       P.wd = setTimeout(() => { if (M.player === P && !P.sw && v.currentTime < 0.2 && !P.userPaused) retrySw(); }, 9000);
@@ -339,6 +339,20 @@
     P.seek = (t) => { t = Math.max(0, Math.min(P.dur - 1, t)); if (info.mode === 'direct') v.currentTime = t; else load(t); showUi(); P.party?.local(v.paused ? 'pause' : 'seek', t); };
     load(start);
     v.play().catch(() => {});
+    // sound but a black picture = this screen can't decode the video (common on Fire TV / older TVs with
+    // HEVC, 10-bit or unusual files): switch to a plain H.264 conversion from the same spot, once
+    const blackCheck = () => {
+      if (M.player !== P || P.force || !item.vcodec || v.paused || v.currentTime < 1) return;
+      const q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null;
+      if (v.videoWidth === 0 || (q && q.totalVideoFrames === 0)) {
+        const t = cur(); P.force = true; clearTimeout(P.wd);
+        toast('This screen can’t show this video’s picture — converting it…');
+        info.mode = 'transcode'; info.url = `/api/media/items/${id}/stream`; info.gpu = false;
+        load(t); v.play().catch(() => {});
+      }
+    };
+    v.addEventListener('playing', () => setTimeout(blackCheck, 4000));
+    v.addEventListener('timeupdate', function once() { if (v.currentTime > 4) { v.removeEventListener('timeupdate', once); blackCheck(); } });
     const pp = () => (v.paused ? v.play() : v.pause());
     P.toggle = pp;
     $('#vPP').onclick = pp;
