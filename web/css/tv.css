@@ -28,3 +28,16 @@ html.tv .tvnow h2 { font-size: 24px; margin-top: 4px; }
 html.tv .tvbar { padding: 8px 0 6px; }
 html.tv .guide { max-height: calc(100vh - 38vh - 150px); min-height: 40vh; --chw: 230px; }
 html.tv .favgrid { gap: 14px; }
+/* Videos & photos on a TV: more per row, and the one you're on is unmistakable */
+html.tv .fgrid { grid-template-columns: repeat(5, 1fr); gap: 18px 14px; }
+html.tv .wgrid { grid-template-columns: repeat(4, 1fr); gap: 18px 14px; }
+html.tv .pgrid { grid-template-columns: repeat(6, 1fr); gap: 18px 14px; }
+html.tv .agrid { grid-template-columns: repeat(5, 1fr) !important; gap: 18px 14px; }
+html.tv .fcard, html.tv .wcard, html.tv .pcard, html.tv .acard, html.tv .memcard, html.tv .ph { outline: none !important; transition: transform .08s, opacity .08s !important; }
+html.tv .fcard:focus-visible, html.tv .wcard:focus-visible, html.tv .pcard:focus-visible, html.tv .acard:focus-visible, html.tv .memcard:focus-visible { transform: scale(1.07); z-index: 3; position: relative; }
+html.tv .fcard:focus-visible .fthumb, html.tv .wcard:focus-visible .wimg, html.tv .pcard:focus-visible img, html.tv .acard:focus-visible .aimg, html.tv .memcard:focus-visible img,
+html.tv .ph:focus-visible { box-shadow: 0 0 0 5px var(--focus), 0 0 30px 4px color-mix(in srgb, var(--focus) 60%, transparent) !important; }
+html.tv .fcard:focus-visible b, html.tv .fcard:focus-visible strong, html.tv .wcard:focus-visible b, html.tv .acard:focus-visible b { color: var(--focus); }
+html.tv .ph:focus-visible { z-index: 3; position: relative; transform: scale(1.05); }
+/* everything else steps back while you browse */
+html.tv :is(.fgrid, .wgrid, .pgrid, .agrid, .jrow, .memgrid):has(:focus-visible) > :not(:focus-visible):not(:has(:focus-visible)) { opacity: .55; }
