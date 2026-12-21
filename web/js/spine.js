@@ -101,7 +101,7 @@
   document.addEventListener('keydown', () => { lastKey = Date.now(); }, true);
   const hovering = (el) => Date.now() - lastKey > 3000 && el.matches(':hover');
   let closeT = 0;
-  const expand = (on) => { clearTimeout(closeT); const el = $('#spine'); if (!el) return; if (on) el.classList.add('wide'); else closeT = setTimeout(() => { el.classList.remove('wide'); const c = current(); if (c) setOpen(c.id); }, isTV() ? 0 : 160); };
+  const expand = (on) => { clearTimeout(closeT); const el = $('#spine'); if (!el) return; if (on) el.classList.add('wide'); else closeT = setTimeout(() => { el.classList.remove('wide'); $$('#spine .sp-sec.tvopen').forEach((x) => x.classList.remove('tvopen')); const c = current(); if (c) setOpen(c.id); }, isTV() ? 0 : 160); };
   function wire(el) {
     el.addEventListener('mouseenter', () => { if (Date.now() - lastKey > 3000) expand(true); });
     el.addEventListener('mouseleave', () => { if (!el.contains(document.activeElement)) expand(false); });
@@ -122,6 +122,18 @@
     el.addEventListener('click', (e) => {
       const a = e.target.closest('.sp-i'); if (!a) return;
       const sec = a.closest('.sp-sec');
+      // TV remote: OK on a section that has a list (Home videos, Live TV, Photos, Music, Arcade) opens that list here;
+      // OK on a section without one (Home, My list, Settings) goes straight to it
+      if (isTV() && sec && e.detail === 0) {
+        const s = sections.find((x) => x.id === sec.dataset.s);
+        if (s && (s.kids || s.lib || s.arcade)) {
+          e.preventDefault();
+          const was = sec.classList.contains('tvopen');
+          $$('#spine .sp-sec.tvopen').forEach((x) => x.classList.remove('tvopen'));
+          if (!was) { sec.classList.add('tvopen'); open = null; setOpen(s.id); setTimeout(() => sec.querySelector('.sp-k')?.focus({ preventScroll: false }), 250); }
+          return;
+        }
+      }
       if (sec) setOpen(sec.dataset.s);
       // a mouse/touch click goes to the page: let go of focus so the menu folds away when the pointer leaves
       // (remote/keyboard selection keeps focus here so its sub-items can be reached)

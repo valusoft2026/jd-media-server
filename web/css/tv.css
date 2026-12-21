@@ -52,3 +52,6 @@ html.tv body.spine::before { content: ""; position: fixed; left: 0; top: 30%; bo
 .tvonly { display: none !important; }
 html.tv .tvonly { display: inline-flex !important; }
 html.tv #tvFs2 { background: var(--accent); color: #04120F; font-weight: 800; }
+/* TV: the side menu lists main sections only; a section's own list shows after you press OK on it */
+html.tv #spine .sp-sec:not(.tvopen) .sp-kids { display: none !important; }
+html.tv #spine .sp-sec.tvopen .sp-kids { display: flex !important; }
