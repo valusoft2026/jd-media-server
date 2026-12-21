@@ -462,7 +462,7 @@
     const w = native ? null : window.open('about:blank', 'jd-stream-' + id, `popup=yes,left=0,top=0,width=${screen.availWidth},height=${screen.availHeight}`);
     const r = await api(`/api/watch/open/${id}${title ? '?title=' + encodeURIComponent(title) : ''}`);
     // JD apps: Fire TV/Android open the service's own app; Pi/Mac/PC open it in JD's built-in browser (with DRM)
-    if (window.JDNative?.openApp && r.android) return window.JDNative.openApp(r.android, r.url);
+    if (window.JDNative?.openApp && (r.android || r.name)) { try { return window.JDNative.openApp(r.android || '', r.url, r.name || id); } catch { return window.JDNative.openApp(r.android || '', r.url); } }
     if (window.JDNative?.openWeb) return window.JDNative.openWeb(r.url, { title: r.name || id });
     if (w && !w.closed) { try { w.opener = null; } catch {} w.location.replace(r.url); w.focus(); return; }
     location.assign(r.url);   // pop-ups blocked: use this window (Back returns here)

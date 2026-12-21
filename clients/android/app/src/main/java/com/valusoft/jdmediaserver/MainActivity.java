@@ -192,14 +192,11 @@ public class MainActivity extends Activity {
     class Native {
         @JavascriptInterface public String platform() { return isTv() ? "firetv" : "android"; }
         /** Open a streaming service's own app (e.g. Netflix on Fire TV); falls back to the web address. */
-        @JavascriptInterface public void openApp(String pkg, String url) {
+        @JavascriptInterface public void openApp(String pkg, String url) { openApp(pkg, url, ""); }
+        @JavascriptInterface public void openApp(String pkg, String url, String name) {
             runOnUiThread(() -> {
-                PackageManager pm = getPackageManager();
-                Intent i = null;
-                if (pkg != null && !pkg.isEmpty()) {
-                    if (Build.VERSION.SDK_INT >= 21) i = pm.getLeanbackLaunchIntentForPackage(pkg);
-                    if (i == null) i = pm.getLaunchIntentForPackage(pkg);
-                }
+                Intent i = launchFor(pkg);
+                if (i == null) i = launchByName(name);   // Fire TV / Android TV builds of an app sometimes use another package name
                 if (i != null) { handedOff = true; i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); }
                 else if (url != null && !url.isEmpty()) openExternal(url);
             });
@@ -207,6 +204,50 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void openWeb(String url) { if (url != null && url.matches("^https?://.*")) openExternal(url); }
         @JavascriptInterface public void openWeb(String url, String opts) { openWeb(url); }
         @JavascriptInterface public void changeServer() { setup(""); }
+    }
+
+    // known TV-box package names for each service (first one installed wins)
+    private static final String[][] ALT = {
+        {"com.netflix.ninja", "com.netflix.mediaclient"},
+        {"com.amazon.avod", "com.amazon.firebat", "com.amazon.avod.thirdpartyclient"},
+        {"com.disney.disneyplus", "com.disney.disneyplus.prod"},
+        {"com.wbd.stream", "com.hbo.hbonow", "com.hbo.max.android.tv"},
+        {"com.hulu.plus", "com.hulu.livingroomplus"},
+        {"com.google.android.youtube.tv", "com.amazon.firetv.youtube", "com.google.android.youtube"},
+        {"com.cbs.ott", "com.cbs.app"},
+        {"com.peacocktv.peacockandroid", "com.peacock.peacocktv"},
+        {"com.apple.atve.amazon.appletv", "com.apple.atve.androidtv.appletv"},
+        {"tv.pluto.android"}, {"com.tubitv"}, {"com.sling"}, {"com.espn.score_center", "com.espn.gtv"}
+    };
+    private Intent launchOne(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return null;
+        PackageManager pm = getPackageManager();
+        Intent i = null;
+        try { i = pm.getLeanbackLaunchIntentForPackage(pkg); } catch (Exception ignored) {}
+        if (i == null) try { i = pm.getLaunchIntentForPackage(pkg); } catch (Exception ignored) {}
+        return i;
+    }
+    private Intent launchFor(String pkg) {
+        Intent i = launchOne(pkg);
+        if (i != null) return i;
+        for (String[] g : ALT) for (String p : g) if (p.equals(pkg)) { for (String q : g) { i = launchOne(q); if (i != null) return i; } }
+        return null;
+    }
+    /** Last resort: an installed TV/launcher app whose name matches the service (e.g. "Netflix"). */
+    private Intent launchByName(String name) {
+        if (name == null || name.trim().isEmpty()) return null;
+        String want = name.toLowerCase().replaceAll("[^a-z0-9]", "");
+        PackageManager pm = getPackageManager();
+        for (String cat : new String[]{ Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER }) {
+            try {
+                for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(cat), 0)) {
+                    String label = String.valueOf(r.loadLabel(pm)).toLowerCase().replaceAll("[^a-z0-9]", "");
+                    if (!label.isEmpty() && (label.equals(want) || label.startsWith(want) || want.startsWith(label)) && !r.activityInfo.packageName.equals(getPackageName()))
+                        return new Intent(Intent.ACTION_MAIN).addCategory(cat).setClassName(r.activityInfo.packageName, r.activityInfo.name);
+                }
+            } catch (Exception ignored) {}
+        }
+        return null;
     }
 
     // ---- setup screen: find JD on the network, or check a typed address ----

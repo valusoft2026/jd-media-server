@@ -30,7 +30,8 @@
     el.focus({ preventScroll: true });
     // near the top of the page: show the very top (title bar, view switches) rather than leaving it scrolled off
     const tv = document.documentElement.classList.contains('tv');
-    el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: tv ? 'auto' : 'smooth' });
+    // TV: keep the row you're on in the middle of the screen, so its title and the rows around it stay visible
+    el.scrollIntoView({ block: tv && !el.closest('#spine, .modal, .guide') ? 'center' : 'nearest', inline: 'nearest', behavior: tv ? 'auto' : 'smooth' });
     if (!el.closest('#spine, .modal') && el.getBoundingClientRect().top + window.scrollY < window.innerHeight * 0.5) window.scrollTo({ top: 0, behavior: tv ? 'auto' : 'smooth' });
   }
   const typing = () => { const t = document.activeElement; return t && (t.tagName === 'INPUT' && t.type !== 'checkbox' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA'); };
@@ -92,3 +93,15 @@
   requestAnimationFrame(loop);
   window.JDNav = { move, focus };
 })();
+// Remote in use: ignore the mouse pointer completely (Fire TV parks an invisible pointer on screen; its "hover" made
+// a box under it lift and drop in a loop). A real mouse move brings the pointer back.
+(function () {
+  const root = document.documentElement;
+  let lx = -1, ly = -1;
+  document.addEventListener('keydown', (e) => { if (/^Arrow/.test(e.key)) root.classList.add('keys'); }, true);
+  const back = () => root.classList.remove('keys');
+  document.addEventListener('pointerdown', back, true); document.addEventListener('touchstart', back, true); document.addEventListener('wheel', back, true);
+  document.addEventListener('mousemove', (e) => { if (lx >= 0 && (Math.abs(e.clientX - lx) > 3 || Math.abs(e.clientY - ly) > 3)) root.classList.remove('keys'); lx = e.clientX; ly = e.clientY; }, true);
+  if (/JDTV|AFT[A-Z]/.test(navigator.userAgent) || root.classList.contains('tv')) root.classList.add('keys');
+})();
+

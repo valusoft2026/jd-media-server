@@ -403,3 +403,7 @@ body.spine .mrail { display: none; }
 .logbox .lg { padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,.05); white-space: pre-wrap; word-break: break-word; }
 .logbox .lg span { opacity: .5; margin-right: 8px; }
 .logbox .lg.error { color: #ff8a8a; } .logbox .lg.warn { color: #ffd27a; }
+
+/* remote/keyboard in use: no hover effects at all (see nav.js) */
+html.keys body { pointer-events: none; }
+html.keys body * { cursor: none !important; }
