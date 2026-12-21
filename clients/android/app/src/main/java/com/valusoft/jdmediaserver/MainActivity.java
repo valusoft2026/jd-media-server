@@ -104,6 +104,9 @@ public class MainActivity extends Activity {
             @Override public void onReceivedSslError(WebView v, SslErrorHandler h, SslError err) {
                 if (ownOrigin(err.getUrl())) h.proceed(); else h.cancel();
             }
+            @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+                recreate(); return true;   // the TV reclaimed the page's memory: start fresh instead of a blank screen
+            }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (r.isForMainFrame() && !r.getUrl().toString().startsWith("file:"))
                     setup("Couldn’t reach " + prefs.getString("server", "the server") + ". Is it on, and is this device on the same network?");
@@ -118,6 +121,7 @@ public class MainActivity extends Activity {
                 root.removeView(fullView); fullView = null; web.setVisibility(View.VISIBLE); if (fullCb != null) fullCb.onCustomViewHidden(); fullCb = null;
             }
         });
+        new Thread(this::checkUpdate).start();
         String srv = prefs.getString("server", "");
         if (srv.isEmpty()) setup(""); else new Thread(() -> { String u = secure(srv); if (!u.equals(srv)) remember(u); runOnUiThread(() -> web.loadUrl(u)); }).start();
     }
@@ -267,6 +271,67 @@ public class MainActivity extends Activity {
             if (users == null) return null;
             return new JSONObject().put("url", base.replaceAll("/+$", "")).put("people", users.length());
         } catch (Exception e) { return null; }
+    }
+
+    // ---- updates: new versions come from the GitHub release; the app offers them itself ----
+    private static final String RELEASE = "https://api.github.com/repos/valusoft2026/jd-media-server/releases/tags/app-v1.0.0";
+    private static int[] ver(String v) { String[] p = v.split("\\."); int[] r = new int[3]; for (int i = 0; i < 3 && i < p.length; i++) try { r[i] = Integer.parseInt(p[i].replaceAll("\\D", "")); } catch (Exception ignored) {} return r; }
+    private static boolean newer(String a, String b) { int[] x = ver(a), y = ver(b); for (int i = 0; i < 3; i++) if (x[i] != y[i]) return x[i] > y[i]; return false; }
+    private void checkUpdate() {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(RELEASE).openConnection();
+            c.setConnectTimeout(6000); c.setReadTimeout(8000); c.setRequestProperty("User-Agent", "JD-App"); c.setRequestProperty("Accept", "application/vnd.github+json");
+            if (c.getResponseCode() != 200) return;
+            InputStream in = c.getInputStream(); ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] buf = new byte[8192]; int n;
+            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            JSONArray assets = new JSONObject(bo.toString("UTF-8")).optJSONArray("assets");
+            String best = version(), url = null;
+            for (int i = 0; assets != null && i < assets.length(); i++) {
+                JSONObject a = assets.getJSONObject(i);
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("^JD-Media-Server-App-(\\d+\\.\\d+\\.\\d+)\\.apk$").matcher(a.optString("name"));
+                if (m.find() && newer(m.group(1), best)) { best = m.group(1); url = a.optString("browser_download_url"); }
+            }
+            if (url == null || best.equals(prefs.getString("skipUpdate", ""))) return;
+            final String v = best, u = url;
+            runOnUiThread(() -> new android.app.AlertDialog.Builder(this)
+                .setTitle("Update available").setMessage("JD Media Server " + v + " is ready (you have " + version() + ").")
+                .setPositiveButton("Update now", (d, w) -> new Thread(() -> install(u)).start())
+                .setNeutralButton("Not now", null)
+                .setNegativeButton("Skip this version", (d, w) -> prefs.edit().putString("skipUpdate", v).apply())
+                .show());
+        } catch (Exception ignored) {}
+    }
+    private void install(String url) {
+        runOnUiThread(() -> android.widget.Toast.makeText(this, "Downloading the update…", android.widget.Toast.LENGTH_LONG).show());
+        try {
+            java.io.File f = new java.io.File(getCacheDir(), "update.apk");
+            String u = url;
+            for (int hop = 0; hop < 5; hop++) {   // GitHub hands the file over through a redirect
+                HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+                c.setInstanceFollowRedirects(false); c.setConnectTimeout(10000); c.setReadTimeout(30000); c.setRequestProperty("User-Agent", "JD-App");
+                int code = c.getResponseCode();
+                if (code >= 300 && code < 400) { u = c.getHeaderField("Location"); continue; }
+                if (code != 200) throw new Exception("HTTP " + code);
+                try (InputStream in = c.getInputStream(); java.io.FileOutputStream out = new java.io.FileOutputStream(f)) { byte[] buf = new byte[65536]; int n; while ((n = in.read(buf)) > 0) out.write(buf, 0, n); }
+                break;
+            }
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+                    android.widget.Toast.makeText(this, "Allow JD Media Server to install updates, then choose Update again", android.widget.Toast.LENGTH_LONG).show();
+                    handedOff = true;
+                    try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); } catch (Exception ignored) {}
+                    return;
+                }
+                Intent i = new Intent(Intent.ACTION_VIEW);
+                Uri uri = Build.VERSION.SDK_INT >= 24 ? Uri.parse("content://" + getPackageName() + ".update/update.apk") : Uri.fromFile(f);
+                if (Build.VERSION.SDK_INT < 24) f.setReadable(true, false);
+                i.setDataAndType(uri, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                handedOff = true;
+                startActivity(i);
+            });
+        } catch (Exception e) {
+            runOnUiThread(() -> android.widget.Toast.makeText(this, "Update download failed — try again later", android.widget.Toast.LENGTH_LONG).show());
+        }
     }
 
     @Override protected void onResume() { super.onResume(); handedOff = false; web.onResume(); web.resumeTimers(); immersive(); }
