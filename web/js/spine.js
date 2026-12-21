@@ -96,10 +96,14 @@
     fillKids(id);
   }
   const isTV = () => document.documentElement.classList.contains('tv');
+  // remote/keyboard in use: ignore "hover" (Fire TV keeps a phantom pointer parked over the menu, so it never folded)
+  let lastKey = 0;
+  document.addEventListener('keydown', () => { lastKey = Date.now(); }, true);
+  const hovering = (el) => Date.now() - lastKey > 3000 && el.matches(':hover');
   let closeT = 0;
   const expand = (on) => { clearTimeout(closeT); const el = $('#spine'); if (!el) return; if (on) el.classList.add('wide'); else closeT = setTimeout(() => { el.classList.remove('wide'); const c = current(); if (c) setOpen(c.id); }, isTV() ? 0 : 160); };
   function wire(el) {
-    el.addEventListener('mouseenter', () => expand(true));
+    el.addEventListener('mouseenter', () => { if (Date.now() - lastKey > 3000) expand(true); });
     el.addEventListener('mouseleave', () => { if (!el.contains(document.activeElement)) expand(false); });
     el.addEventListener('focusin', (e) => {
       if (isTV()) {
@@ -114,7 +118,7 @@
       }
       expand(true); const sec = e.target.closest('.sp-sec'); if (sec && e.target.classList.contains('sp-i')) setOpen(sec.dataset.s);
     });
-    el.addEventListener('focusout', () => setTimeout(() => { if (!el.contains(document.activeElement) && (isTV() || !el.matches(':hover'))) expand(false); }, 0));
+    el.addEventListener('focusout', () => setTimeout(() => { if (!el.contains(document.activeElement) && (isTV() || !hovering(el))) expand(false); }, 0));
     el.addEventListener('click', (e) => {
       const a = e.target.closest('.sp-i'); if (!a) return;
       const sec = a.closest('.sp-sec');
