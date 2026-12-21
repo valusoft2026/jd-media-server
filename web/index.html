@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script>/* TV mode: the Fire TV / Android TV app (or ?tv=1, remembered; ?tv=0 turns it off) gets a 1280-wide 10-foot layout instead of the tablet one */
 (function(){try{var q=/[?&]tv=([01])/.exec(location.search);if(q)localStorage.setItem('jd.tv',q[1]);var f=localStorage.getItem('jd.tv');var on=f?f==='1':/JDTV|AFT[A-Z]|; ?TV\b|Android TV|GoogleTV|BRAVIA|SMART-TV|SmartTV|Tizen|Web0S|CrKey/.test(navigator.userAgent);
-if(on){document.documentElement.classList.add('tv');document.querySelector('meta[name=viewport]').setAttribute('content','width=1280, viewport-fit=cover');}}catch(e){}})();</script>
+if(on){document.documentElement.classList.add('tv');var w=window.innerWidth||screen.width;if(w<1200)document.querySelector('meta[name=viewport]').setAttribute('content','width=1280, initial-scale='+(w/1280).toFixed(3)+', viewport-fit=cover');}}catch(e){}})();</script>
 <meta name="theme-color" content="#07090F">
 <title>JD Media Server</title>
 <link rel="icon" href="/img/icon.svg" type="image/svg+xml">

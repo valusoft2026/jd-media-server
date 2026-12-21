@@ -1257,7 +1257,24 @@ let JD_THEMES = [];
       return await home();
     } catch (e) { if (e.message !== 'login') view.innerHTML = `<div class="empty-state"><h2>Something went wrong</h2><p>${esc(e.message)}</p></div>`; }
   }
-  window.addEventListener('hashchange', () => { route().then(() => window.JDSpine && window.JDSpine.onRoute()); });
+  // Back to a page you were on: same scroll spot, same item selected (not the top of the page)
+  const spot = {};
+  const keyOf = (el) => el && (el.getAttribute('href') ? 'href=' + el.getAttribute('href') : ['data-play', 'data-pid', 'data-ch', 'data-id', 'data-mem'].map((a) => el.getAttribute(a) ? `${a}=${el.getAttribute(a)}` : '').find(Boolean)) || null;
+  const findKey = (k) => { if (!k) return null; const i = k.indexOf('='), a = k.slice(0, i), v = k.slice(i + 1); return [...document.querySelectorAll(`#view [${a}]`)].find((e) => e.getAttribute(a) === v) || null; };
+  window.addEventListener('hashchange', (e) => {
+    const old = (e.oldURL || '').split('#')[1];
+    if (old != null) spot['#' + old] = { y: window.scrollY, key: keyOf(document.activeElement && document.querySelector('#view')?.contains(document.activeElement) ? document.activeElement.closest('[href],[data-play],[data-pid],[data-ch],[data-id],[data-mem]') : null) };
+    const here = location.hash || '#/', back = spot[here];
+    route().then(() => {
+      window.JDSpine && window.JDSpine.onRoute();
+      if (!back) return;
+      requestAnimationFrame(() => {
+        window.scrollTo(0, back.y);
+        const el = findKey(back.key);
+        if (el) { el.focus({ preventScroll: true }); if (el.getBoundingClientRect().bottom > innerHeight || el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'center' }); }
+      });
+    });
+  });
   // "Still working" pill in the top bar while games are scraped or videos/photos indexed
   let busyWas = false;
   async function busyPoll() {
