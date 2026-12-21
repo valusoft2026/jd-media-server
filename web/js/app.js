@@ -707,7 +707,11 @@ let JD_THEMES = [];
   // ---- Devices & remotes: what to buy, how to set it up, and a button tester ----
   function devicesSettings(box) {
     const url = `${location.protocol}//${location.host}`;
+    const tvPref = (() => { try { return localStorage.getItem('jd.tv') || 'auto'; } catch { return 'auto'; } })();
     box.innerHTML = `<div class="settings">
+      <div class="panel" style="column-span:all"><h3>TV mode (this screen)</h3>
+        <div class="tip">A layout made for the couch: bigger landscape view, clear remote focus, lighter drawing for TV boxes like Fire TV. ${document.documentElement.classList.contains('tv') ? '<b>On now.</b>' : '<b>Off now.</b>'}</div>
+        <div class="seg" id="tvMode" style="margin-top:10px">${[['auto', 'Automatic (TVs)'], ['1', 'Always on'], ['0', 'Off']].map(([v, t]) => `<button class="nav${tvPref === v ? ' on' : ''}" data-v="${v}">${t}</button>`).join('')}</div></div>
       <div class="panel" style="column-span:all"><h3>Test your remote</h3>
         <div class="tip">Press buttons on your remote, air mouse or controller. JD shows what it received and what it does with it. If a button shows nothing, JD never got it (see the remote's setup below).</div>
         <div id="keyLog" class="keylog" tabindex="0"><span class="tip">Waiting for a button…</span></div></div>
@@ -750,6 +754,7 @@ let JD_THEMES = [];
       <div class="panel"><h3>What each button does in JD</h3><div class="list">
         ${[['Arrows / D-pad', 'Move'], ['OK / Enter / A', 'Select'], ['Back / Esc / B', 'Back'], ['Home', 'Home screen'], ['Play/Pause', 'Play or pause what’s playing'], ['Channel +/− or Next/Previous', 'Next / previous channel or track'], ['Left on the main menu', 'Open the side menu']].map(([k, v]) => `<div class="li"><div class="grow"><b>${k}</b></div><span class="tip">${v}</span></div>`).join('')}</div></div>
     </div>`;
+    $$('#tvMode button').forEach((b) => b.onclick = () => { try { if (b.dataset.v === 'auto') localStorage.removeItem('jd.tv'); else localStorage.setItem('jd.tv', b.dataset.v); } catch {} location.reload(); });
     if ($('#tvFull')) window.JDNative.tv().then((t) => { $('#tvFull').checked = t.fullscreen; $('#tvBoot').checked = t.startup; $('#tvFull').onchange = (e) => window.JDNative.tv({ fullscreen: e.target.checked }); $('#tvBoot').onchange = (e) => window.JDNative.tv({ startup: e.target.checked }).then((r) => toast(r.startup ? 'JD opens when this computer starts' : 'Won’t open at start-up')); });
     const log = $('#keyLog'); let n = 0;
     const DO = { ArrowUp: 'Move up', ArrowDown: 'Move down', ArrowLeft: 'Move left', ArrowRight: 'Move right', Enter: 'Select', ' ': 'Select', Escape: 'Back', Backspace: 'Back', BrowserBack: 'Back', GoBack: 'Back', Home: 'Home', BrowserHome: 'Home', MediaPlayPause: 'Play / pause', MediaPlay: 'Play', MediaPause: 'Pause', MediaStop: 'Stop', ChannelUp: 'Next channel', ChannelDown: 'Previous channel', MediaTrackNext: 'Next', MediaTrackPrevious: 'Previous' };

@@ -21,3 +21,10 @@ html.tv body { cursor: none; overflow-x: hidden; }
 html.tv .top { position: relative; }
 html.tv { scroll-padding-top: 24px; }
 html.tv #vview, html.tv .seg { font-size: 1.1em; }
+/* Live TV on a TV: small picture + now-playing up top, the guide gets the rest of the screen */
+html.tv .tvtop { grid-template-columns: 42% 1fr; gap: 18px; margin-top: 4px; align-items: start; }
+html.tv .tvplayer { max-height: 38vh; }
+html.tv .tvnow h2 { font-size: 24px; margin-top: 4px; }
+html.tv .tvbar { padding: 8px 0 6px; }
+html.tv .guide { max-height: calc(100vh - 38vh - 150px); min-height: 40vh; --chw: 230px; }
+html.tv .favgrid { gap: 14px; }
