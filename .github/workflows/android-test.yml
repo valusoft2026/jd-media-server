@@ -17,7 +17,7 @@ jobs:
       - name: Build APK
         working-directory: clients/android
         env: { JD_VERSION_NAME: 9.9.9 }
-        run: gradle assembleRelease --no-daemon && cp app/build/outputs/apk/release/app-release.apk /tmp/jd.apk
+        run: gradle assembleDebug --no-daemon && cp app/build/outputs/apk/debug/app-debug.apk /tmp/jd.apk
       - name: JD server with sample videos
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg

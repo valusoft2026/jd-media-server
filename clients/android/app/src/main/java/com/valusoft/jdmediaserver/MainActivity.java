@@ -67,6 +67,7 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         prefs = getSharedPreferences("jd", MODE_PRIVATE);
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);   // test builds only
         root = new FrameLayout(this);
         web = new WebView(this);
         // keep the page's renderer at high priority, no overscroll glow (a forced hardware layer made videos black and scrolling slow)
