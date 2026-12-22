@@ -1,0 +1,47 @@
+// Added by the Android / Fire TV app to every JD page: videos and Live TV play in the app's own
+// player instead of inside the web page. Works with any JD server version.
+(function () {
+  var N = window.JDNative, M = window.JDMedia;
+  if (!N || !N.playVideo || !M || !M.play || M.nativeDone) return;
+  document.documentElement.classList.add('native');
+  var get = function (u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); };
+  var webPlay = M.play, now = null;
+  M.play = function (id, opts) {
+    opts = opts || {};
+    if (opts.party) return webPlay.call(M, id, opts);          // watching together stays in the page (it keeps everyone in step)
+    return Promise.all([get('/api/media/items/' + id + '/playinfo'), get('/api/media/items/' + id)]).then(function (a) {
+      var info = a[0], item = a[1];
+      now = { item: item, el: document.activeElement };
+      N.playVideo(JSON.stringify({
+        kind: 'video', id: id, title: item.showInfo ? item.showInfo.title : item.title,
+        sub: item.showInfo ? 'S' + item.season + ' · E' + item.episode + ' · ' + item.title : '',
+        position: opts.from !== undefined ? opts.from : info.position > 30 ? info.position : 0,
+        duration: info.duration || item.duration || 0, hasVideo: !!item.vcodec, subs: info.subs || [], next: !!item.next
+      }));
+    }).catch(function () { return webPlay.call(M, id, opts); });
+  };
+  // the player closed: play the next episode, or go back to exactly where you were
+  M.nativeDone = function (r) {
+    var was = now; now = null;
+    if (r.ended && was && was.item.next) return M.play(was.item.next.id, { from: 0 });
+    if (r.kind === 'video' && /^#\/(movie|show)/.test(location.hash)) {
+      return Promise.resolve(M.route(location.hash)).then(function () { var b = document.querySelector('#dPlay, #sPlay'); if (b) b.focus(); });
+    }
+    if (r.channel) { var c = document.querySelector('#guide .gch[data-ch="' + r.channel + '"], #favs [data-ch="' + r.channel + '"]'); if (c) { if (window.JDNav) JDNav.focus(c); else c.focus(); return; } }
+    if (was && was.el && was.el.isConnected) was.el.focus({ preventScroll: true });
+  };
+  // Live TV: OK on a channel (or on what's showing now) opens it full screen
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('#guide [data-ch], #favs [data-ch]');
+    if (!b || b.dataset.later) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (M.tv && M.tv.leave) M.tv.leave();
+    var list = [].map.call(document.querySelectorAll('#guide .gch, #favs .favb'), function (x) {
+      var n = x.querySelector('span'), small = n && n.querySelector('small');
+      return { id: Number(x.dataset.ch), number: small ? small.textContent : '', name: n ? n.textContent.slice(small ? small.textContent.length : 0).trim() : '' };
+    });
+    var id = Number(b.dataset.ch), i = list.findIndex(function (c) { return c.id === id; });
+    N.playLive(JSON.stringify({ kind: 'live', channels: list, index: Math.max(0, i) }));
+  }, true);
+  if (M.tv && document.querySelector('#tvV')) M.tv.leave();
+})();

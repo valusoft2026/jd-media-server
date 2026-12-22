@@ -105,6 +105,7 @@ public class MainActivity extends Activity {
             @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
                 recreate(); return true;   // the TV reclaimed the page's memory: start fresh instead of a blank screen
             }
+            @Override public void onPageFinished(WebView v, String u) { if (u.startsWith("http") && known(u)) v.evaluateJavascript(asset("native.js"), null); }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (r.isForMainFrame() && !r.getUrl().toString().startsWith("file:"))
                     setup("Couldn’t reach " + prefs.getString("server", "the server") + ". Is it on, and is this device on the same network?");
@@ -177,7 +178,7 @@ public class MainActivity extends Activity {
             web.evaluateJavascript("(function(){var h=location.hash||'#/';document.dispatchEvent(new CustomEvent('nav:back'));return h;})()", (h) -> {
                 boolean home = h == null || h.equals("\"#/\"") || h.equals("\"\"") || h.equals("\"#\"");
                 long now = System.currentTimeMillis();
-                if (home) { if (now - lastBack < 1500) quit(); lastBack = now; }
+                if (home) { if (now - lastBack < 2500) quit(); else android.widget.Toast.makeText(this, "Press Back again to leave JD", android.widget.Toast.LENGTH_SHORT).show(); lastBack = now; }
             });
             return true;
         }
@@ -201,7 +202,33 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void openWeb(String url) { if (url != null && url.matches("^https?://.*")) openExternal(url); }
         @JavascriptInterface public void openWeb(String url, String opts) { openWeb(url); }
+        /** Play in the app's own player instead of the web page (see assets/native.js). */
+        @JavascriptInterface public void playVideo(String json) { play(json); }
+        @JavascriptInterface public void playLive(String json) { play(json); }
         @JavascriptInterface public void changeServer() { setup(""); }
+    }
+
+    private static final int PLAYER = 7;
+    private String playerDone = null;
+    private void play(String json) {
+        runOnUiThread(() -> {
+            String page = web.getUrl();
+            if (page == null || !page.startsWith("http") || !known(page)) return;   // only your JD server may start the player
+            Uri x = Uri.parse(page);
+            String base = x.getScheme() + "://" + x.getEncodedAuthority();
+            handedOff = true;
+            PlayerActivity.request = json;
+            startActivityForResult(new Intent(this, PlayerActivity.class).putExtra("base", base)
+                .putExtra("cookie", android.webkit.CookieManager.getInstance().getCookie(base)), PLAYER);
+        });
+    }
+    @Override protected void onActivityResult(int req, int res, Intent d) {
+        super.onActivityResult(req, res, d);
+        if (req != PLAYER) return;
+        if (d != null) playerDone = d.getStringExtra("done");
+    }
+    private String asset(String name) {
+        try (InputStream in = getAssets().open(name)) { ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[8192]; int n; while ((n = in.read(b)) > 0) o.write(b, 0, n); return o.toString("UTF-8"); } catch (Exception e) { return ""; }
     }
 
     // known TV-box package names for each service (first one installed wins)
@@ -373,7 +400,9 @@ public class MainActivity extends Activity {
         }
     }
 
-    @Override protected void onResume() { super.onResume(); handedOff = false; web.onResume(); web.resumeTimers(); immersive(); }
+    @Override protected void onResume() { super.onResume(); handedOff = false; web.onResume(); web.resumeTimers(); immersive();
+        if (playerDone != null) { String j = playerDone; playerDone = null; web.evaluateJavascript("window.JDMedia&&JDMedia.nativeDone&&JDMedia.nativeDone(" + j + ")", null); web.requestFocus(); }
+    }
     @Override protected void onPause() { web.onPause(); super.onPause(); }
     /** Home button / switching away closes JD completely (no music, games or streams left running in the background),
      *  except when JD itself opened another app (Netflix etc.), so Back returns to JD. */
