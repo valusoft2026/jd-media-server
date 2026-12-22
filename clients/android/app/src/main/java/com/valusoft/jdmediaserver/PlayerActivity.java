@@ -331,7 +331,7 @@ public class PlayerActivity extends Activity {
         if (player == null || leaving || isChangingConfigurations()) return;
         // Home was pressed: save your place, then close all of JD so nothing keeps playing in the background
         player.pause();
-        final Runnable bye = () -> { if (!leaving) { leaving = true; player.release(); finishAndRemoveTask(); } };
+        final Runnable bye = () -> { if (!leaving) { leaving = true; player.release(); finishAndRemoveTask(); new Handler(Looper.getMainLooper()).postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 700); } };
         save(bye); ui.postDelayed(bye, 1500);
     }
     @Override protected void onDestroy() { ui.removeCallbacksAndMessages(null); if (player != null) player.release(); super.onDestroy(); }

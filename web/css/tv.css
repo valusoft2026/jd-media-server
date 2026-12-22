@@ -7,7 +7,7 @@ html.tv body { cursor: none; overflow-x: hidden; background: var(--bg); }
 html.tv ::-webkit-scrollbar { display: none; }
 html.tv *, html.tv *::before, html.tv *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; animation: none !important; transition: none !important; text-shadow: none !important; scroll-behavior: auto !important; }
 html.tv .backdrop { display: none; }
-html.tv .pimg, html.tv .wimg, html.tv .box .art, html.tv .btn, html.tv .panel, html.tv .tvplayer { box-shadow: none; }
+html.tv .pimg, html.tv .wimg, html.tv .box .art, html.tv .btn, html.tv .panel, html.tv .tvplayer, html.tv .hhero { box-shadow: none; }
 html.tv .busy i, html.tv .spin { animation: spin 1s linear infinite !important; }
 html.tv .box .art::before, html.tv .box .art::after, html.tv .shelf-wrap::after { display: none; }
 html.tv .modal, html.tv .drop, html.tv .quit { background: rgba(0,0,0,.8) !important; }
@@ -18,7 +18,7 @@ html.tv .modal > * { background: var(--bg2) !important; }
 html.tv :is(a, button, input, select, .nav):focus-visible { outline: none !important; }
 html.tv :is(.btn, .chip, .seg button, .iconbtn, .me, .li, .mi, .crumbs a, .fcrumbs a, .shelf-h a, .section-h a, .kicker, .tvfs, .dir):focus-visible { background: var(--text) !important; color: var(--bg) !important; border-color: transparent !important; transform: none !important; }
 html.tv :is(.crumbs a, .fcrumbs a, .shelf-h a, .section-h a, .kicker) { padding: 5px 12px; border-radius: 8px; }
-html.tv :is(.chip.on, .seg button.on):not(:focus-visible) { background: rgba(79,209,197,.28); background: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--text); }
+html.tv :is(.chip.on, .seg button.on):not(:focus-visible) { background: rgba(79,209,197,.32); color: var(--text); }
 html.tv .btn.primary:not(:focus-visible) { background: var(--glass2); color: var(--text); border: 1px solid var(--line); }
 html.tv .btn .tip, html.tv .chip:focus-visible small { color: inherit; }
 html.tv .search:focus-within { background: var(--text) !important; border-color: transparent !important; }
@@ -54,6 +54,9 @@ html.tv .fcard b { font-size: 15px; margin-top: 6px; white-space: nowrap; overfl
 html.tv .mgroup { margin: 26px 0 8px; }
 html.tv .listhead { margin-top: 0; gap: 12px; } html.tv .listhead h1 { font-size: 30px; }
 
+html.tv .hero .btn, html.tv .hhero .btn, html.tv [data-hplay] { color: #fff !important; background: rgba(255,255,255,.2) !important; border-color: transparent !important; }
+html.tv .hero .btn:focus-visible, html.tv .hhero .btn:focus-visible, html.tv [data-hplay]:focus-visible { background: #fff !important; color: #0b0d14 !important; }
+
 /* ---------- side menu ---------- */
 html.tv #spine { width: 290px; padding: 22px 16px; gap: 4px; border: 0; border-radius: 0; background: var(--bg2) !important; box-shadow: none; visibility: hidden; transform: translateX(-100%); }
 html.tv #spine.wide { visibility: visible; transform: none; box-shadow: 0 0 0 100vmax rgba(0,0,0,.6); }
@@ -81,7 +84,7 @@ html.tv .tvtop { grid-template-columns: 38% 1fr; gap: 22px; margin-top: 0; align
 html.tv .tvnow h2 { font-size: 24px; margin: 6px 0 2px; }
 html.tv .tvbar { margin: 0 -48px; padding: 10px 48px; }
 html.tv .guide { --chw: 230px; background: var(--bg2); max-height: 52vh; scroll-padding: 48px 0 8px calc(var(--chw) + 8px); }
-html.tv .gp { background: rgba(127,140,165,.16); } html.tv .gp.now { background: rgba(79,209,197,.22); background: color-mix(in srgb, var(--accent) 24%, var(--bg2)); }
+html.tv .gp { background: rgba(127,140,165,.16); } html.tv .gp.now { background: rgba(79,209,197,.24); }
 html.tv .gp b { font-size: 15px; } html.tv .gp span { font-size: 12px; } html.tv .gch { font-size: 15px; }
 html.tv :is(.gp, .gch):focus-visible { background: var(--text) !important; color: var(--bg) !important; filter: none; }
 html.tv :is(.gp, .gch):focus-visible :is(span, small) { color: inherit; }
