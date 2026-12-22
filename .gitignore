@@ -1,8 +1,8 @@
 node_modules/
 ejs/
-data/
-media/
-games/
+/data/
+/media/
+/games/
 .env
 docker-compose.override.yml
 streaming/.env
@@ -12,3 +12,4 @@ clients/*/dist/
 clients/android/app/build/
 clients/android/.gradle/
 *.log
+__pycache__/

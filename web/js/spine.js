@@ -100,25 +100,18 @@
   let lastKey = 0;
   document.addEventListener('keydown', () => { lastKey = Date.now(); }, true);
   const hovering = (el) => Date.now() - lastKey > 3000 && el.matches(':hover');
+  // TV: a page was chosen from the menu: close it and put the highlight on that page
+  const tvPicked = () => { const el = $('#spine'); if (!isTV() || !el || !el.classList.contains('wide')) return; el.classList.remove('wide'); $$('#spine .tvopen').forEach((x) => x.classList.remove('tvopen')); if (el.contains(document.activeElement)) document.activeElement.blur(); };
   let closeT = 0;
   const expand = (on) => { clearTimeout(closeT); const el = $('#spine'); if (!el) return; if (on) el.classList.add('wide'); else closeT = setTimeout(() => { el.classList.remove('wide'); $$('#spine .sp-sec.tvopen').forEach((x) => x.classList.remove('tvopen')); const c = current(); if (c) setOpen(c.id); }, isTV() ? 0 : 160); };
   function wire(el) {
-    el.addEventListener('mouseenter', () => { if (Date.now() - lastKey > 3000) expand(true); });
+    el.addEventListener('mouseenter', () => { if (!isTV() && Date.now() - lastKey > 3000) expand(true); });
     el.addEventListener('mouseleave', () => { if (!el.contains(document.activeElement)) expand(false); });
     el.addEventListener('focusin', (e) => {
-      if (isTV()) {
-        // TV: the menu slides in from the left edge. Coming in, land on the section you're in (not whatever row was nearest);
-        // Up/Down then walks the main sections only — OK opens a section and its list, Right goes back to the page
-        if (!el.classList.contains('wide')) {
-          expand(true);
-          const c = current(), target = c && $(`#spine .sp-sec[data-s="${c.id}"] > .sp-i`);
-          if (target && target !== e.target && !e.target.classList.contains('sp-k')) { target.focus({ preventScroll: true }); return; }
-        }
-        expand(true); return;
-      }
+      if (isTV()) return;   // TV: nav.js opens and closes the menu (Left at the edge / Right or Back)
       expand(true); const sec = e.target.closest('.sp-sec'); if (sec && e.target.classList.contains('sp-i')) setOpen(sec.dataset.s);
     });
-    el.addEventListener('focusout', () => setTimeout(() => { if (!el.contains(document.activeElement) && (isTV() || !hovering(el))) expand(false); }, 0));
+    el.addEventListener('focusout', () => setTimeout(() => { if (!el.contains(document.activeElement) && !isTV() && !hovering(el)) expand(false); }, 0));
     el.addEventListener('click', (e) => {
       const a = e.target.closest('.sp-i'); if (!a) return;
       const sec = a.closest('.sp-sec');
@@ -130,7 +123,7 @@
           e.preventDefault();
           const was = sec.classList.contains('tvopen');
           $$('#spine .sp-sec.tvopen').forEach((x) => x.classList.remove('tvopen'));
-          if (!was) { sec.classList.add('tvopen'); open = null; setOpen(s.id); setTimeout(() => sec.querySelector('.sp-k')?.focus({ preventScroll: false }), 250); }
+          if (!was) { sec.classList.add('tvopen'); fillKids(s.id).then(() => sec.querySelector('.sp-k')?.focus()); }
           return;
         }
       }
@@ -140,7 +133,10 @@
       if (e.target.closest('.sp-k') || e.detail > 0) { (e.target.closest('a') || a).blur(); if (!el.matches(':hover')) expand(false); }
     });
     // clicking a link inside closes the spine on touch screens
-    el.addEventListener('click', (e) => { if (e.target.closest('.sp-k') && matchMedia('(hover: none)').matches) expand(false); });
+    el.addEventListener('click', (e) => {
+      const l = e.target.closest('a');
+      if (isTV()) { if (l && !e.defaultPrevented && l.getAttribute('href') === (location.hash || '#/')) { e.preventDefault(); window.JDNav.closeMenu(); } return; }   // already on that page
+      if (e.target.closest('.sp-k') && matchMedia('(hover: none)').matches) expand(false); });
   }
 
   async function apply() {
@@ -154,6 +150,7 @@
     apply, mode, refresh: async () => { built = false; await apply(); },
     set(m) { localStorage.setItem('jd.nav', m); built = false; apply(); },
     onRoute() {
+      tvPicked();
       if (mode() !== 'spine') return;
       const el = $('#spine'); if (!el) return render();
       const c = current(), h = decodeURIComponent(location.hash || '#/');

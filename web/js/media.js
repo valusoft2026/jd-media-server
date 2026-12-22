@@ -76,7 +76,7 @@
     const n = L.items.length + L.channels.length + L.watchlist.length;
     if (!n) return '';
     const cards = [
-      ...L.channels.map((c) => `<a class="pcard nav chcard" href="#/tv/ch/${c.id}" title="${esc(c.name)}"><div class="pimg ch"><img loading="lazy" src="/api/tv/logo/${c.id}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:${JSON.stringify(String(c.name).slice(0, 3))}}))"><span class="badge">LIVE</span></div><div class="pcap"><b>${esc(c.name)}</b><span>Live TV${c.number ? ' · ' + c.number : ''}</span></div></a>`),
+      ...L.channels.map((c) => `<a class="pcard nav chcard" href="#/tv/ch/${c.id}" title="${esc(c.name)}"><div class="pimg ch"><img loading="lazy" src="/api/tv/logo/${c.id}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:${esc(JSON.stringify(String(c.name).slice(0, 3)))}}))"><span class="badge">LIVE</span></div><div class="pcap"><b>${esc(c.name)}</b><span>Live TV${c.number ? ' · ' + c.number : ''}</span></div></a>`),
       ...L.items.map((x) => poster(x)),
       ...L.watchlist.map((x) => poster({ ...x, poster: x.poster }))
     ];
@@ -305,9 +305,10 @@
   M.play = async function play(id, opts = {}) {
     const info = await api(`/api/media/items/${id}/playinfo?${capQs()}`);
     const item = await api(`/api/media/items/${id}`);
+    const from = M.player?.from || document.activeElement;      // the clip you picked: the highlight returns to it afterwards
     M.switching = true; closePlayer(true); M.switching = false;
     const start = opts.from !== undefined ? opts.from : info.position > 30 ? info.position : 0;
-    const P = { id, info, item, offset: 0, dur: info.duration || item.duration || 0, subs: [], sub: null, hideT: null, saveT: null, ended: false, party: opts.party || null };
+    const P = { id, info, item, offset: 0, dur: info.duration || item.duration || 0, subs: [], sub: null, hideT: null, saveT: null, ended: false, party: opts.party || null, from };
     M.player = P;
     const el = document.createElement('div');
     el.className = 'vplayer'; el.id = 'vplayer';
@@ -431,7 +432,10 @@
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     P.party?.closed();
     M.player = null;
-    if (!switching && /^#\/(movie|show|videos)/.test(location.hash)) M.route(location.hash);
+    if (switching) return;
+    const tv = document.documentElement.classList.contains('tv');
+    if (tv && P.from?.isConnected && P.from !== document.body && !/^#\/(movie|show)/.test(location.hash)) return window.JDNav ? window.JDNav.focus(P.from) : P.from.focus();   // still on the same page: same clip highlighted
+    if (/^#\/(movie|show|videos)/.test(location.hash)) Promise.resolve(M.route(location.hash)).then(() => tv && ($('#dPlay') || $('#sPlay'))?.focus());
   }
   M.back = () => { if (M.player) { closePlayer(); return true; } if (M.photos?.viewerOpen()) { M.photos.closeViewer(); return true; } return false; };
   M.closePlayer = closePlayer;

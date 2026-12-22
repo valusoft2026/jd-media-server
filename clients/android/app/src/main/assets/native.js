@@ -30,18 +30,23 @@
     if (r.channel) { var c = document.querySelector('#guide .gch[data-ch="' + r.channel + '"], #favs [data-ch="' + r.channel + '"]'); if (c) { if (window.JDNav) JDNav.focus(c); else c.focus(); return; } }
     if (was && was.el && was.el.isConnected) was.el.focus({ preventScroll: true });
   };
-  // Live TV: OK on a channel (or on what's showing now) opens it full screen
-  document.addEventListener('click', function (e) {
-    var b = e.target.closest && e.target.closest('#guide [data-ch], #favs [data-ch]');
-    if (!b || b.dataset.later) return;
-    e.preventDefault(); e.stopImmediatePropagation();
+  // Live TV: OK on a channel (in the guide, favorites or on Home) opens it full screen; Up/Down there changes channel
+  M.nativeLive = function (id, name) {
     if (M.tv && M.tv.leave) M.tv.leave();
     var list = [].map.call(document.querySelectorAll('#guide .gch, #favs .favb'), function (x) {
-      var n = x.querySelector('span'), small = n && n.querySelector('small');
-      return { id: Number(x.dataset.ch), number: small ? small.textContent : '', name: n ? n.textContent.slice(small ? small.textContent.length : 0).trim() : '' };
+      var n = x.querySelector('#favs .favname') || x.querySelector('span'), small = n && n.querySelector('small'), num = small ? small.textContent : '';
+      return { id: Number(x.dataset.ch), number: num.trim(), name: n ? n.textContent.slice(num.length).trim() : '' };
     });
-    var id = Number(b.dataset.ch), i = list.findIndex(function (c) { return c.id === id; });
-    N.playLive(JSON.stringify({ kind: 'live', channels: list, index: Math.max(0, i) }));
+    var i = list.findIndex(function (c) { return c.id === id; });
+    if (i < 0) { list = [{ id: id, number: '', name: name || 'Live TV' }]; i = 0; }
+    N.playLive(JSON.stringify({ kind: 'live', channels: list, index: i }));
+  };
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('#guide [data-ch], #favs [data-ch], a[href^="#/tv/ch/"]');
+    if (!b || b.dataset.later) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    now = { item: {}, el: b };
+    M.nativeLive(Number(b.dataset.ch || b.getAttribute('href').split('/').pop()), b.title || (b.querySelector('.pcap b') || b).textContent.trim());
   }, true);
   if (M.tv && document.querySelector('#tvV')) M.tv.leave();
 })();

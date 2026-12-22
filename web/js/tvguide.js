@@ -12,7 +12,10 @@
   function stop() { if (hls) { hls.destroy(); hls = null; } const v = $('#tvV'); if (v) { v.removeAttribute('src'); v.load(); } }
   T.leave = () => { stop(); clearInterval(timer); };
 
+  // in the Android / Fire TV app, channels play full screen in the app's own player
+  const native = () => document.documentElement.classList.contains('native') && !!M.nativeLive;
   async function playChannel(id, big) {
+    if (native()) return M.nativeLive(id);
     const v = $('#tvV');
     if (!v) return;
     stop();
@@ -58,6 +61,24 @@
     });
   }
   T.recordMenu = recordMenu;
+  // the app on a TV: whatever is highlighted in the guide is described on top; ☰ on a channel = favorite / record
+  document.addEventListener('focusin', (e) => {
+    const b = native() && e.target.closest?.('#guide [data-ch]'); if (!b) return;
+    const ch = st.channels.find((x) => x.id === Number(b.dataset.ch)); if (!ch) return;
+    const now = Date.now(), at = Number(b.dataset.later) || now, p = (ch.programs || []).find((x) => x.start <= at && x.stop > at);
+    $('#tvNow').innerHTML = `<h2>${esc(p ? p.title : ch.name)}</h2><div class="tip">${ch.number ? ch.number + ' · ' : ''}${esc(ch.name)}${ch.favorite ? ' ★' : ''}${p ? ` · ${fmtT(p.start)} – ${fmtT(p.stop)}` : ''} &nbsp; ${b.dataset.later ? 'OK to record' : 'OK to watch · ☰ favorite or record'}</div>${p?.descr ? `<div class="tip">${esc(p.descr.slice(0, 140))}</div>` : ''}`;
+  });
+  document.addEventListener('keydown', (e) => {
+    const b = e.key === 'ContextMenu' && native() && document.activeElement?.closest?.('#guide [data-ch], #favs [data-ch]'); if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const ch = st.channels.find((x) => x.id === Number(b.dataset.ch)), now = Date.now(); if (!ch) return;
+    const m = JD.modal(`<h2>${esc(ch.name)}</h2><div class="actions" style="margin-top:14px;flex-wrap:wrap"><button class="btn nav" data-o="fav" data-autofocus>${ch.favorite ? 'Remove from favorites' : '★ Add to favorites'}</button><button class="btn nav" data-o="rec">● Record</button><button class="btn nav" data-close>Cancel</button></div>`);
+    $$('[data-o]', m).forEach((x) => x.onclick = async () => {
+      JD.closeModal();
+      if (x.dataset.o === 'rec') return recordMenu(ch, (ch.programs || []).find((y) => y.start <= now && y.stop > now));
+      ch.favorite = (await api(`/api/tv/channels/${ch.id}/favorite`, { method: 'POST' })).favorite; toast(ch.favorite ? `${esc(ch.name)} is in your favorites` : `${esc(ch.name)} removed from favorites`); b.focus();
+    });
+  }, true);
   document.addEventListener('click', (e) => {
     if (e.target.id !== 'tvRec' || !cur) return;
     const ch = st.channels.find((x) => x.id === cur.id) || cur, now = Date.now();
@@ -114,7 +135,7 @@
     st.start = Math.floor((Date.now() - 15 * 60e3) / SLOT) * SLOT;
     view.innerHTML = `<section class="tvtop">
         <div class="tvplayer" id="tvPlayer"><video id="tvV" playsinline autoplay></video><button class="tvfs nav" id="tvFs" title="Full screen (F)">⛶ Full screen</button><div class="tvbanner" id="tvBanner" hidden></div></div>
-        <div class="tvnow" id="tvNow"><h2>Pick a channel</h2><div class="tip">Click a channel to watch it here. Click it again (or press Enter twice) for full screen.</div></div>
+        <div class="tvnow" id="tvNow"><h2>Pick a channel</h2><div class="tip">${native() ? 'OK to watch. ☰ on a channel to favorite or record it.' : 'Click a channel to watch it here. Click it again (or press Enter twice) for full screen.'}</div></div>
       </section>
       <div class="tvbar"><button class="chip nav tvonly" id="tvFs2">⛶ Full screen</button><button class="chip nav${!st.fav && !st.group ? ' on' : ''}" data-gr="">All</button><button class="chip nav${st.fav ? ' on' : ''}" data-gr="★">★ Favorites</button>
         ${groups.filter((g) => g.name).slice(0, 40).map((g) => `<button class="chip nav${st.group === g.name ? ' on' : ''}" data-gr="${esc(g.name)}">${esc(g.name)} <small>${g.n}</small></button>`).join('')}
@@ -133,9 +154,9 @@
     $('#tvV').ondblclick = () => $('#tvPlayer').requestFullscreen?.().catch(() => {});
     await load();
     clearInterval(timer);
-    timer = setInterval(() => { if (!$('#guide')) return clearInterval(timer); const n = $('.gnow'); if (n) n.style.left = `calc(var(--chw) + ${((Date.now() - st.start) / SLOT) * PX}px)`; if (cur) $('#tvNow').innerHTML = nowHtml(cur); }, 30000);
+    timer = setInterval(() => { if (!$('#guide')) return clearInterval(timer); const n = $('.gnow'); if (n) n.style.left = `calc(var(--chw) + ${((Date.now() - st.start) / SLOT) * PX}px)`; if (cur && !native()) $('#tvNow').innerHTML = nowHtml(cur); }, 30000);
     if (opts.channel) playChannel(opts.channel);
-    else { const last = (await api('/api/tv/now'))[0]; if (last) playChannel(last.id); }
+    else if (!native()) { const last = (await api('/api/tv/now'))[0]; if (last) playChannel(last.id); }
     $('.gch')?.focus({ preventScroll: true });
   }
   // ---------- Favorites: big tiles with what's on now; click to watch ----------
@@ -156,7 +177,7 @@
         const p = (c.programs || []).find((x) => x.start <= now && x.stop > now);
         const n = (c.programs || []).find((x) => x.start >= (p ? p.stop : now));
         return `<div class="favt${cur?.id === c.id ? ' on' : ''}"><button class="favb nav" data-ch="${c.id}">
-            <div class="favlogo">${c.logo ? `<img loading="lazy" src="${esc(c.logo)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:${JSON.stringify(c.name.slice(0, 2))}}))">` : `<b>${esc(c.name.slice(0, 2))}</b>`}</div>
+            <div class="favlogo">${c.logo ? `<img loading="lazy" src="${esc(c.logo)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:${esc(JSON.stringify(c.name.slice(0, 2)))}}))">` : `<b>${esc(c.name.slice(0, 2))}</b>`}</div>
             <div class="favtx"><span class="favname">${c.number ? `<small>${c.number}</small> ` : ''}${esc(c.name)}</span>
               <b class="favon">${p ? esc(p.title) : 'Live'}</b>
               ${p ? `<i class="pbar"><b style="width:${Math.round(((now - p.start) / (p.stop - p.start)) * 100)}%"></b></i><span class="tip">${fmtT(p.start)} – ${fmtT(p.stop)}${n ? ` · Next: ${esc(n.title)}` : ''}</span>` : '<span class="tip">No guide information</span>'}</div></button>
@@ -170,7 +191,7 @@
     clearInterval(timer);
     timer = setInterval(() => { if (!$('#favs')) return clearInterval(timer); tiles(); if (cur) $('#tvNow').innerHTML = nowHtml(cur); }, 30000);
     const last = (await api('/api/tv/now')).find((c) => c.favorite) || st.channels[0];
-    if (last) { await playChannel(last.id); tiles(); }
+    if (last && !native()) { await playChannel(last.id); tiles(); }
     $('#favs .favb')?.focus({ preventScroll: true });
   }
 

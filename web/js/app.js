@@ -634,6 +634,7 @@ let JD_THEMES = [];
   // ---------- modal ----------
   function modal(html, wire) {
     closeModal();
+    modalFrom = document.activeElement;
     const m = document.createElement('div'); m.className = 'modal'; m.id = 'modal';
     m.innerHTML = `<div class="card" role="dialog">${html}</div>`;
     document.body.appendChild(m);
@@ -642,7 +643,8 @@ let JD_THEMES = [];
     ($('input, select, button', m))?.focus();
     return m;
   }
-  const closeModal = () => $('#modal')?.remove();
+  let modalFrom = null;
+  const closeModal = () => { const m = $('#modal'); if (!m) return; const had = m.contains(document.activeElement); m.remove(); if (had && modalFrom?.isConnected) modalFrom.focus({ preventScroll: true }); modalFrom = null; };
 
   // ================= ONLINE: my lobbies =================
   async function onlinePage(join) { const _h = location.hash;
@@ -1267,11 +1269,12 @@ let JD_THEMES = [];
     const here = location.hash || '#/', back = spot[here];
     route().then(() => {
       window.JDSpine && window.JDSpine.onRoute();
-      if (!back) return;
+      if (!back) return window.JDNav?.land();
       requestAnimationFrame(() => {
         window.scrollTo(0, back.y);
         const el = findKey(back.key);
-        if (el) { el.focus({ preventScroll: true }); if (el.getBoundingClientRect().bottom > innerHeight || el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'center' }); }
+        if (!el) return window.JDNav?.land();
+        { el.focus({ preventScroll: true }); if (el.getBoundingClientRect().bottom > innerHeight || el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'center' }); }
       });
     });
   });
@@ -1306,5 +1309,5 @@ let JD_THEMES = [];
     setTimeout(invitePoll, 15000);
   }
   setTimeout(invitePoll, 4000);
-  loadCore().then(() => window.JDSpine && window.JDSpine.apply()).then(route).then(() => window.JDSpine && window.JDSpine.onRoute()).catch((e) => { if (e.message !== 'login') view.innerHTML = `<div class="empty-state"><h2>Can’t reach the JD hub</h2><p>${esc(e.message)}</p></div>`; });
+  loadCore().then(() => window.JDSpine && window.JDSpine.apply()).then(route).then(() => { window.JDSpine && window.JDSpine.onRoute(); window.JDNav?.land(); }).catch((e) => { if (e.message !== 'login') view.innerHTML = `<div class="empty-state"><h2>Can’t reach the JD hub</h2><p>${esc(e.message)}</p></div>`; });
 })();

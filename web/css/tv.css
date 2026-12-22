@@ -1,61 +1,92 @@
-/* TV mode (Fire TV / Android TV app, or ?tv=1): 10-foot layout + lighter drawing for TV-box GPUs.
-   html.tv is set in index.html's head before anything draws. */
-html.tv { scroll-behavior: auto; }
-/* blur behind panels is the most expensive thing a TV-box GPU draws: swap it for solid colour */
-html.tv *, html.tv *::before, html.tv *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
-html.tv .panel, html.tv #spine, html.tv .top, html.tv .modal > *, html.tv .mrail { background: color-mix(in srgb, var(--bg) 92%, var(--text) 8%) !important; }
-html.tv .modal, html.tv .drop, html.tv .quit { background: color-mix(in srgb, var(--bg) 88%, transparent) !important; }
-/* quick, cheap movement only */
-html.tv * { transition-duration: .08s !important; }
-html.tv .box:focus-visible, html.tv .grid .box:focus-visible { transform: scale(1.06); }
-html.tv .box:focus-visible .art { box-shadow: 0 0 0 4px var(--focus) !important; }
-html.tv .sys:focus-visible, html.tv .cat:focus-visible { transform: none; box-shadow: none; }
-/* focus you can see from the couch */
-html.tv .nav:focus-visible, html.tv button:focus-visible, html.tv a:focus-visible, html.tv input:focus-visible, html.tv select:focus-visible,
-html.tv .sys:focus-visible, html.tv .cat:focus-visible, html.tv .mi:focus-visible { outline: 4px solid var(--focus) !important; outline-offset: 3px; }
-html.tv .mi:focus-visible { text-shadow: none; }
-/* no mouse on a TV */
+/* TV mode (the Fire TV / Android TV app, any TV browser, Settings → Devices & remotes, or ?tv=1).
+   html.tv is set in index.html before anything draws; html.native = videos and Live TV play in the app's own player.
+   Rules of the house: one highlight style everywhere, nothing see-through, nothing blurred, nothing animated for show
+   (a TV box draws those very slowly). */
+html.tv { scroll-behavior: auto; scroll-padding: 40px 0; }
+html.tv body { cursor: none; overflow-x: hidden; background: var(--bg); }
 html.tv ::-webkit-scrollbar { display: none; }
-html.tv body { cursor: none; overflow-x: hidden; }
-/* on a TV the top bar scrolls away with the page instead of covering rows (and the All / Folders switch) */
-html.tv .top { position: relative; }
-html.tv { scroll-padding-top: 24px; }
-html.tv #vview, html.tv .seg { font-size: 1.1em; }
-/* Live TV on a TV: small picture + now-playing up top, the guide gets the rest of the screen */
-html.tv .tvtop { grid-template-columns: 42% 1fr; gap: 18px; margin-top: 4px; align-items: start; }
-html.tv .tvplayer { max-height: 38vh; }
-html.tv .tvnow h2 { font-size: 24px; margin-top: 4px; }
-html.tv .tvbar { padding: 8px 0 6px; }
-html.tv .guide { max-height: calc(100vh - 38vh - 150px); min-height: 40vh; --chw: 230px; }
-html.tv .favgrid { gap: 14px; }
-/* Videos & photos on a TV: more per row, and the one you're on is unmistakable */
-html.tv .fgrid { grid-template-columns: repeat(5, 1fr); gap: 18px 14px; }
-html.tv .wgrid { grid-template-columns: repeat(4, 1fr); gap: 18px 14px; }
-html.tv .pgrid { grid-template-columns: repeat(6, 1fr); gap: 18px 14px; }
-html.tv .agrid { grid-template-columns: repeat(5, 1fr) !important; gap: 18px 14px; }
-html.tv .fcard, html.tv .wcard, html.tv .pcard, html.tv .acard, html.tv .memcard, html.tv .ph { outline: none !important; transition: transform .08s, opacity .08s !important; }
-html.tv .fcard:focus-visible, html.tv .wcard:focus-visible, html.tv .pcard:focus-visible, html.tv .acard:focus-visible, html.tv .memcard:focus-visible { transform: scale(1.07); z-index: 3; position: relative; }
-html.tv .fcard:focus-visible .fthumb, html.tv .wcard:focus-visible .wimg, html.tv .pcard:focus-visible img, html.tv .acard:focus-visible .aimg, html.tv .memcard:focus-visible img,
-html.tv .ph:focus-visible { box-shadow: 0 0 0 5px var(--focus), 0 0 30px 4px color-mix(in srgb, var(--focus) 60%, transparent) !important; }
-html.tv .fcard:focus-visible b, html.tv .fcard:focus-visible strong, html.tv .wcard:focus-visible b, html.tv .acard:focus-visible b { color: var(--focus); }
-html.tv .ph:focus-visible { z-index: 3; position: relative; transform: scale(1.05); }
-/* everything else steps back while you browse */
-html.tv :is(.fgrid, .wgrid, .pgrid, .agrid, .jrow, .memgrid):has(:focus-visible) > :not(:focus-visible):not(:has(:focus-visible)) { opacity: .55; }
-/* Side menu on a TV: hidden while you browse (the page gets the whole screen); press Left at the edge to slide it in */
-html.tv #spine:not(.wide) { transform: translateX(-100%); box-shadow: none; }
-html.tv #spine { transition: transform .12s ease-out, width 0s !important; }
-html.tv #spine.wide { width: 340px; }
-html.tv body.spine main, html.tv body.spine .top { padding-left: 36px; }
-/* a slim hint on the left edge so you know the menu is there */
-html.tv body.spine::before { content: ""; position: fixed; left: 0; top: 30%; bottom: 30%; width: 5px; border-radius: 0 6px 6px 0; background: var(--accent); opacity: .5; z-index: 39; }
-/* Live TV: a Full screen button right above the guide (also: OK on the playing channel, or Play/Pause on the remote) */
+html.tv *, html.tv *::before, html.tv *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; animation: none !important; transition: none !important; text-shadow: none !important; scroll-behavior: auto !important; }
+html.tv .backdrop { display: none; }
+html.tv .pimg, html.tv .wimg, html.tv .box .art, html.tv .btn, html.tv .panel, html.tv .tvplayer { box-shadow: none; }
+html.tv .busy i, html.tv .spin { animation: spin 1s linear infinite !important; }
+html.tv .box .art::before, html.tv .box .art::after, html.tv .shelf-wrap::after { display: none; }
+html.tv .modal, html.tv .drop, html.tv .quit { background: rgba(0,0,0,.8) !important; }
+html.tv .modal > * { background: var(--bg2) !important; }
+
+/* ---------- the highlight ---------- */
+/* buttons, chips, menu lines: filled solid. Chosen (but not highlighted): tinted, so the two never look alike */
+html.tv :is(a, button, input, select, .nav):focus-visible { outline: none !important; }
+html.tv :is(.btn, .chip, .seg button, .iconbtn, .me, .li, .mi, .crumbs a, .fcrumbs a, .shelf-h a, .section-h a, .kicker, .tvfs, .dir):focus-visible { background: var(--text) !important; color: var(--bg) !important; border-color: transparent !important; transform: none !important; }
+html.tv :is(.crumbs a, .fcrumbs a, .shelf-h a, .section-h a, .kicker) { padding: 5px 12px; border-radius: 8px; }
+html.tv :is(.chip.on, .seg button.on):not(:focus-visible) { background: rgba(79,209,197,.28); background: color-mix(in srgb, var(--accent) 30%, transparent); color: var(--text); }
+html.tv .btn.primary:not(:focus-visible) { background: var(--glass2); color: var(--text); border: 1px solid var(--line); }
+html.tv .btn .tip, html.tv .chip:focus-visible small { color: inherit; }
+html.tv .search:focus-within { background: var(--text) !important; border-color: transparent !important; }
+html.tv .search:focus-within :is(input, svg) { color: var(--bg) !important; }
+html.tv .search:focus-within input::placeholder { color: var(--bg); opacity: .6; }
+html.tv :is(input, select, textarea):not(.search input):focus-visible, html.tv .panel :is(.nav, button, a):focus-visible, html.tv :is(.sys, .cat, .cattile, .svtile, .theme, .cflow):focus-visible { box-shadow: 0 0 0 4px var(--focus) !important; transform: none !important; }
+/* pictures (videos, photos, posters, games): a clean ring around the picture, slightly bigger */
+html.tv :is(.wcard, .pcard, .fcard, .acard, .memcard, .box, .ph) { transform: none !important; }
+html.tv :is(.wcard, .pcard, .fcard, .acard, .memcard, .box, .ph):focus-visible { transform: scale(1.05) !important; transform-origin: 50% 50%; z-index: 3; position: relative; }
+html.tv :is(.wcard, .pcard, .fcard, .acard, .box):focus-visible :is(.wimg, .pimg, .fthumb, .aimg, .art), html.tv :is(.memcard, .ph):focus-visible { box-shadow: 0 0 0 4px var(--focus) !important; transform: none !important; }
+html.tv .playo { display: none; }
+html.tv .box .lbl { opacity: 1; position: static; display: block; text-align: left; padding-top: 8px; }
+
+/* ---------- page ---------- */
+html.tv main, html.tv body.spine main { padding: 4px 48px 80px; }
+html.tv .top, html.tv body.spine .top { position: relative; padding: 16px 48px 10px; background: none; border: 0; flex-wrap: nowrap; }
+html.tv .top #addBtn { display: none !important; }
+html.tv .search { max-width: 380px; background: var(--glass2); }
+html.tv .crumbs { font-size: 15px; }
+/* rows run to the edges of the screen, so nothing is ever cut off mid-highlight */
+html.tv :is(.mscroll, .shelf-row) { margin: 0 -48px; padding: 14px 48px 18px; gap: 20px; scroll-padding: 0 48px; }
+html.tv .mrow { margin-top: 14px; }
+html.tv .shelf { margin: 0 0 12px; }
+html.tv .wcard { width: 272px; } html.tv .pcard { width: 158px; } html.tv .box { width: 146px; }
+html.tv .pcap b { font-size: 15px; } html.tv .pcap span { font-size: 13px; }
+/* grids: same picture size in every row, room to breathe */
+html.tv :is(.wgrid, .fgrid) { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 26px 22px; margin-top: 10px; }
+html.tv .pgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 26px 22px; }
+html.tv .agrid { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 26px 22px; }
+html.tv :is(.wgrid .wcard, .fgrid .fcard, .pgrid .pcard, .agrid .acard) { width: auto; min-width: 0; }
+html.tv .fthumb { aspect-ratio: 16/9; }
+html.tv .fcard b { font-size: 15px; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.tv .mgroup { margin: 26px 0 8px; }
+html.tv .listhead { margin-top: 0; gap: 12px; } html.tv .listhead h1 { font-size: 30px; }
+
+/* ---------- side menu ---------- */
+html.tv #spine { width: 290px; padding: 22px 16px; gap: 4px; border: 0; border-radius: 0; background: var(--bg2) !important; box-shadow: none; visibility: hidden; transform: translateX(-100%); }
+html.tv #spine.wide { visibility: visible; transform: none; box-shadow: 0 0 0 100vmax rgba(0,0,0,.6); }
+html.tv #spine .sp-brand { padding: 0 12px 16px; pointer-events: none; }
+html.tv #spine .sp-brand .logo { width: 40px; height: 40px; box-shadow: none; }
+html.tv #spine .sp-list { gap: 4px; }
+html.tv #spine .sp-l { opacity: 1; transform: none; }
+html.tv #spine .sp-i { height: 48px; padding: 0 14px; gap: 16px; border-radius: 10px; font-size: 17px; font-weight: 600; color: var(--text); background: none !important; box-shadow: none !important; }
+html.tv #spine .sp-ic { width: 24px; height: 24px; background: none !important; border: 0; box-shadow: none !important; color: inherit !important; }
+html.tv #spine .sp-ic svg { width: 24px; height: 24px; }
+html.tv #spine .sp-sec.cur > .sp-i { color: var(--accent); }
+html.tv #spine .sp-k { padding: 10px 14px; border-radius: 10px; font-size: 15px; color: var(--muted); box-shadow: none; }
+html.tv #spine .sp-k.on { color: var(--accent); }
+html.tv #spine .sp-kids { display: none !important; margin: 2px 0 6px 40px; border: 0; }
+html.tv #spine .sp-sec.tvopen .sp-kids { display: flex !important; }
+html.tv #spine :is(.sp-i, .sp-k):focus-visible, html.tv #spine .sp-sec.cur > .sp-i:focus-visible { background: var(--text) !important; color: var(--bg) !important; }
+html.tv #spine .sp-bottom { border-color: var(--line); }
+/* a small tab on the left edge: Left opens the menu */
+html.tv body.spine::before { content: ""; position: fixed; left: 0; top: 50%; width: 4px; height: 72px; margin-top: -36px; border-radius: 0 4px 4px 0; background: var(--accent); z-index: 39; }
+
+/* ---------- Live TV ---------- */
 .tvonly { display: none !important; }
 html.tv .tvonly { display: inline-flex !important; }
-html.tv #tvFs2 { background: var(--accent); color: #04120F; font-weight: 800; }
-/* TV: the side menu lists main sections only; a section's own list shows after you press OK on it */
-html.tv #spine .sp-sec:not(.tvopen) .sp-kids { display: none !important; }
-html.tv #spine .sp-sec.tvopen .sp-kids { display: flex !important; }
-/* more breathing room on a big screen */
-html.tv main { padding: 10px 48px 80px; }
-html.tv .wgrid, html.tv .fgrid, html.tv .pgrid, html.tv .agrid { gap: 34px 26px !important; margin-top: 14px; }
-html.tv .mgroup { margin: 34px 0 10px; }
+html.tv .tvtop { grid-template-columns: 38% 1fr; gap: 22px; margin-top: 0; align-items: start; }
+html.tv .tvnow h2 { font-size: 24px; margin: 6px 0 2px; }
+html.tv .tvbar { margin: 0 -48px; padding: 10px 48px; }
+html.tv .guide { --chw: 230px; background: var(--bg2); max-height: 52vh; scroll-padding: 48px 0 8px calc(var(--chw) + 8px); }
+html.tv .gp { background: rgba(127,140,165,.16); } html.tv .gp.now { background: rgba(79,209,197,.22); background: color-mix(in srgb, var(--accent) 24%, var(--bg2)); }
+html.tv .gp b { font-size: 15px; } html.tv .gp span { font-size: 12px; } html.tv .gch { font-size: 15px; }
+html.tv :is(.gp, .gch):focus-visible { background: var(--text) !important; color: var(--bg) !important; filter: none; }
+html.tv :is(.gp, .gch):focus-visible :is(span, small) { color: inherit; }
+/* in the app, OK plays the channel full screen, so the guide gets the whole page (what's highlighted is described on top) */
+html.native #tvFs2, html.native .tvplayer { display: none !important; }
+html.native .tvtop { display: block; min-height: 84px; }
+html.native .tvnow { max-width: 900px; }
+html.native .guide { max-height: calc(100vh - 250px); }
