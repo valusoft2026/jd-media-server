@@ -81,7 +81,7 @@ public class PlayerActivity extends Activity {
     private PlayerView view;
     private boolean live, ended, leaving, firstFrame, dragging;
     private int stage = ORIGINAL, channel;
-    private long offset = 0, target = 0, playedAt = 0;     // ms. offset = where a converted stream starts in the film
+    private long offset = 0, target = 0, playedAt = Long.MAX_VALUE / 2;     // ms. offset = where a converted stream starts in the film
     private long duration = 0;
     private Call tuning;
 
@@ -169,7 +169,7 @@ public class PlayerActivity extends Activity {
 
     /** Play from `at` (ms) at a given stage of help from the server. */
     private void load(int st, long at) {
-        stage = st; firstFrame = false; playedAt = 0;
+        stage = st; firstFrame = false; playedAt = Long.MAX_VALUE / 2;
         String api = base + "/api/media/items/" + req.optInt("id");
         String u; long start;
         if (st == ORIGINAL) { u = api + "/file?orig=1"; offset = 0; start = at; }
@@ -224,7 +224,7 @@ public class PlayerActivity extends Activity {
     private int tuneTry = 0;
     private void tune(int attempt) {
         if (tuning != null) tuning.cancel();
-        tuneTry = attempt; firstFrame = false; playedAt = 0;
+        tuneTry = attempt; firstFrame = false; playedAt = Long.MAX_VALUE / 2;
         final JSONObject c = req.optJSONArray("channels").optJSONObject(channel);
         title.setText((c.optString("number") + "  " + c.optString("name")).trim());
         if (attempt == 0) { sub.setText(""); loadNow(c.optInt("id")); }
