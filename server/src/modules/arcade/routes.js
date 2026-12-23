@@ -21,6 +21,8 @@ function biosStatus(s) {
   const files = s.bios.map((b) => ({ ...b, present: fs.existsSync(path.join(config.dirs.bios, b.file)) }));
   return { files, ok: !s.bios.some((b) => b.required) || files.some((f) => f.present) };
 }
+// state = the web player's save, native = the TV app's own emulator, sram = the game's battery save (TV app)
+const SAVES = { state: 'state.bin', shot: 'shot.png', native: 'native.bin', sram: 'sram.bin' };
 const saveDir = (uid, gid) => path.join(config.dirs.saves, String(uid), String(gid));
 
 // Genre families used for categories ("Shoot'em Up" + "Shooter" -> Shooter, etc.)
@@ -54,7 +56,7 @@ function publicGame(g, uid) {
     players: g.players || null, vertical: !!g.vertical, arcade: sys.id === 'arcade' || sys.id === 'mame',
     favorite: !!ug?.favorite, playCount: ug?.play_count || 0, lastPlayed: ug?.last_played || null, addedAt: g.added_at,
     art: require('./artwork').flags(g),
-    hasSave: uid ? fs.existsSync(path.join(saveDir(uid, g.id), 'state.bin')) : false,
+    hasSave: uid ? fs.existsSync(path.join(saveDir(uid, g.id), 'state.bin')) || fs.existsSync(path.join(saveDir(uid, g.id), 'native.bin')) : false,
     folder: path.dirname(path.relative(g.root, g.path)),
     playable: sys.mode === 'browser', pending: !g.scraped_at, cat: family(g.genre) || 'Other',
     copies: db.prepare('SELECT COUNT(*) n FROM games WHERE dup_of = ?').get(g.id).n + 1
@@ -73,6 +75,7 @@ r.get('/systems', (req, res) => {
 r.get('/systems/:id/photo', async (req, res) => {
   const f = await require('./consoleart').get(req.params.id);
   if (!f) return res.status(404).end();
+  if (req.query.small) return sendSmall(f, res, false);
   res.setHeader('Cache-Control', 'max-age=604800');
   res.sendFile(f);
 });
@@ -109,6 +112,62 @@ r.get('/games', (req, res) => {
   let rows = db.prepare(`SELECT g.* FROM games g ${join} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${order} LIMIT ${limit}`).all(...args);
   if (category) rows = rows.filter((g) => (family(g.genre) || 'Other') === category);
   res.json(rows.map((g) => publicGame(g, uid)));
+});
+
+// ---- Browsing by category (TV and phone): the categories of a system (or of everything), then one page of games at a time ----
+const EXTRA = /\((hack|homebrew|aftermarket|pirate|beta|proto|prototype|demo|sample|kiosk)\b[^)]*\)|\[(h|hack|p)\d*[^\]]*\]/i;
+const browseCache = new Map();
+function browseIndex(system) {
+  const hit = browseCache.get(system || '');
+  if (hit && Date.now() - hit.at < 10000) return hit.rows;
+  const rows = db.prepare(`SELECT id, system, title, sort_title, file_name, genre, players, vertical, year FROM games WHERE dup_of IS NULL AND COALESCE(offline, 0) = 0 ${system ? 'AND system = ?' : ''} ORDER BY sort_title, region`).all(...(system ? [system] : []));
+  const known = new Map();
+  for (const g of rows) { const f = family(g.genre); if (f && f !== 'Other') known.set(g.system + '|' + g.title.toLowerCase(), f); }
+  for (const g of rows) {
+    const f = family(g.genre);
+    g.cat = EXTRA.test(g.file_name) ? 'Extras' : f && f !== 'Other' ? f
+      : known.get(g.system + '|' + g.title.toLowerCase().split(/\s+-\s+|:\s+/)[0]) || 'Other';    // "Chrono Trigger - …" goes with Chrono Trigger
+  }
+  browseCache.set(system || '', { at: Date.now(), rows });
+  return rows;
+}
+function browseList(system, cat, uid) {
+  const rows = browseIndex(system);
+  if (cat === 'recent' || cat === 'fav') {
+    const ug = new Map(db.prepare(`SELECT game_id, last_played FROM user_games WHERE user_id = ? AND ${cat === 'fav' ? 'favorite = 1' : 'last_played IS NOT NULL'}`).all(uid).map((x) => [x.game_id, x.last_played || 0]));
+    const l = rows.filter((g) => ug.has(g.id));
+    return cat === 'recent' ? l.sort((a, b) => ug.get(b.id) - ug.get(a.id)).slice(0, 60) : l;
+  }
+  if (!cat || cat === 'all') return rows;
+  if (cat === 'p2') return rows.filter((g) => g.players === 2);
+  if (cat === 'p3') return rows.filter((g) => g.players === 3);
+  if (cat === 'p4') return rows.filter((g) => g.players >= 4);
+  if (cat === 'vertical') return rows.filter((g) => g.vertical);
+  return rows.filter((g) => g.cat === cat);
+}
+r.get('/browse', (req, res) => {
+  const system = BY_ID[req.query.system] ? req.query.system : null, rows = browseIndex(system), n = {};
+  for (const g of rows) n[g.cat] = (n[g.cat] || 0) + 1;
+  const out = [], add = (id, name, count) => { if (count) out.push({ id, name, n: count }); };
+  add('recent', 'Continue playing', browseList(system, 'recent', req.user.id).length);
+  add('fav', 'Favorites', browseList(system, 'fav', req.user.id).length);
+  add('all', 'All games A–Z', rows.length);
+  for (const [k, c] of Object.entries(n).filter(([k]) => k !== 'Other' && k !== 'Extras').sort((a, b) => b[1] - a[1])) add(k, k, c);
+  add('p2', '2 players', browseList(system, 'p2').length); add('p3', '3 players', browseList(system, 'p3').length); add('p4', '4+ players', browseList(system, 'p4').length);
+  add('vertical', 'Vertical screen', browseList(system, 'vertical').length);
+  add('Extras', 'Hacks & demos', n.Extras); add('Other', 'Not sorted yet', n.Other);
+  res.json({ total: rows.length, cats: out });
+});
+r.get('/browse/games', (req, res) => {
+  const system = BY_ID[req.query.system] ? req.query.system : null, cat = String(req.query.cat || 'all'), l = browseList(system, cat, req.user.id);
+  const offset = Math.max(0, Number(req.query.offset) || 0), limit = Math.min(200, Number(req.query.limit) || 60), letters = {};
+  if (cat !== 'recent') l.forEach((g, i) => { const c = (g.sort_title || g.title)[0]?.toUpperCase(), k = /[A-Z]/.test(c) ? c : '#'; if (!(k in letters)) letters[k] = i; });
+  const aw = require('./artwork');
+  res.json({ total: l.length, letters, games: l.slice(offset, offset + limit).map((x) => {
+    const g = getGame(x.id); let v = 0;
+    try { const f = g && aw.fileFor(g, 'box'); if (f) v = Math.floor(fs.statSync(f).mtimeMs).toString(36); } catch {}
+    return { id: x.id, s: x.system, t: x.title, y: x.year, p: x.players, c: x.cat === 'Other' || x.cat === 'Extras' ? '' : x.cat, v };
+  }) });
 });
 
 const getGame = (id) => db.prepare('SELECT * FROM games WHERE id = ?').get(Number(id));
@@ -148,8 +207,31 @@ async function sendRom(g, res) {
   res.sendFile(g.path, { dotfiles: 'allow', headers: { 'Content-Type': 'application/octet-stream' } });
 }
 
-function sendArt(g, kind, res) {
+// Small copies of the covers for shelves and lists (a TV box or phone chokes on hundreds of full-size scans).
+// Made once, kept in the data folder; a changed picture gets a new name, so it's never stale.
+const thumbing = new Map();
+async function thumb(file) {
+  const st = fs.statSync(file);
+  const dir = path.join(config.DATA, 'art-small'), out = path.join(dir, require('crypto').createHash('sha1').update(`${file}|${st.mtimeMs}|${st.size}`).digest('hex') + '.webp');
+  if (fs.existsSync(out)) return out;
+  if (!thumbing.has(out)) thumbing.set(out, (async () => {
+    fs.mkdirSync(dir, { recursive: true });
+    const tmp = `${out}.${process.pid}.tmp`;
+    await require('sharp')(file).rotate().resize(320, 320, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 78 }).toFile(tmp);
+    fs.renameSync(tmp, out);
+    return out;
+  })().finally(() => thumbing.delete(out)));
+  return thumbing.get(out);
+}
+async function sendSmall(file, res, forever) {
+  let f = file;
+  try { f = await thumb(file); } catch { /* not a picture sharp can read: send the original */ }
+  res.sendFile(f, { dotfiles: 'allow', headers: { 'Cache-Control': forever ? 'private, max-age=31536000, immutable' : 'no-cache' } });
+}
+
+function sendArt(g, kind, res, query = {}) {
   const file = require('./artwork').fileFor(g, kind);
+  if (file && query.small) return sendSmall(file, res, !!query.v);
   if (file) return res.sendFile(file, { dotfiles: 'allow', headers: { 'Cache-Control': 'no-cache' } });   // revalidates, so new artwork shows at once
   if (kind !== 'box') return res.status(404).end();
   res.type('image/svg+xml').set('Cache-Control', 'no-cache')   // a stand-in: the real cover may arrive any minute
@@ -158,7 +240,7 @@ function sendArt(g, kind, res) {
 r.get('/games/:id/art', (req, res) => {
   const g = getGame(req.params.id);
   if (!g) return res.status(404).end();
-  sendArt(g, require('./artwork').KINDS.includes(req.query.kind) ? req.query.kind : 'box', res);
+  sendArt(g, require('./artwork').KINDS.includes(req.query.kind) ? req.query.kind : 'box', res, req.query);
 });
 
 // ---- Artwork Manager ----
@@ -198,16 +280,16 @@ r.post('/games/:id/played', (req, res) => {
 
 // ---- save states: per user, kept in the master location ----
 r.get('/saves/:id/:kind', (req, res) => {
-  const f = path.join(saveDir(req.user.id, Number(req.params.id)), req.params.kind === 'shot' ? 'shot.png' : 'state.bin');
+  const f = path.join(saveDir(req.user.id, Number(req.params.id)), SAVES[req.params.kind] || 'none');
   if (!fs.existsSync(f)) return res.status(404).end();
   res.sendFile(f, { headers: { 'Cache-Control': 'no-store' } });
 });
 r.post('/saves/:id/:kind', raw, (req, res) => {
   const id = Number(req.params.id);
-  if (!getGame(id) || !['state', 'shot'].includes(req.params.kind) || !req.body || !req.body.length) return res.status(400).end();
+  if (!getGame(id) || !Object.hasOwn(SAVES, req.params.kind) || !req.body || !req.body.length) return res.status(400).end();
   const dir = saveDir(req.user.id, id);
   fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, req.params.kind === 'state' ? 'state.bin' : 'shot.png');
+  const file = path.join(dir, SAVES[req.params.kind]);
   fs.writeFileSync(file + '.tmp', req.body);
   fs.renameSync(file + '.tmp', file);
   res.json({ ok: true, bytes: req.body.length });

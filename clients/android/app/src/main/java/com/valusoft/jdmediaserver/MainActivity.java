@@ -94,6 +94,11 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String u = r.getUrl().toString();
+                java.util.regex.Matcher g = java.util.regex.Pattern.compile("^/play/(\\d+)$").matcher(String.valueOf(r.getUrl().getPath()));
+                if (g.find() && known(u) && r.getUrl().getQueryParameter("web") == null && nativeGames()) {     // games run in the app's own emulator (see native.js)
+                    v.evaluateJavascript("window.JDMedia&&JDMedia.nativeGame?JDMedia.nativeGame(" + g.group(1) + "," + "1".equals(r.getUrl().getQueryParameter("resume")) + "):(location.href='/play/" + g.group(1) + "?web=1')", null);
+                    return true;
+                }
                 if (u.startsWith("file:") || known(u)) return false;
                 if (u.contains("accounts.spotify.com") || u.contains("/music-callback")) return false;
                 openExternal(u);
@@ -112,6 +117,7 @@ public class MainActivity extends Activity {
                     setup("Couldn’t reach " + prefs.getString("server", "the server") + ". Is it on, and is this device on the same network?");
             }
         });
+        androidx.core.content.ContextCompat.registerReceiver(this, gameClosed, new android.content.IntentFilter(EmuActivity.CLOSED), androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
         web.setWebChromeClient(chrome = new WebChromeClient() {
             @Override public void onShowCustomView(View v, CustomViewCallback cb) {   // video / game full screen
                 fullView = v; fullCb = cb; root.addView(v, new FrameLayout.LayoutParams(-1, -1)); web.setVisibility(View.GONE); immersive();
@@ -206,20 +212,32 @@ public class MainActivity extends Activity {
         /** Play in the app's own player instead of the web page (see assets/native.js). */
         @JavascriptInterface public void playVideo(String json) { play(json); }
         @JavascriptInterface public void playLive(String json) { play(json); }
+        @JavascriptInterface public String gameSystems() { return EmuActivity.systems(); }
+        @JavascriptInterface public void playGame(String json) { open(json, EmuActivity.class); }
         @JavascriptInterface public void changeServer() { setup(""); }
     }
 
     private static final int PLAYER = 7;
-    private String playerDone = null;
-    private void play(String json) {
+    private String playerDone = null, gameJson = null;
+    private long gameAt = 0;
+    private final android.content.BroadcastReceiver gameClosed = new android.content.BroadcastReceiver() { @Override public void onReceive(android.content.Context c, Intent i) { quit(); } };
+    private void play(String json) { open(json, PlayerActivity.class); }
+    /** On a TV, or with a controller connected. (A phone without one keeps the web player and its touch buttons.) */
+    private boolean nativeGames() {
+        if (isTv()) return true;
+        for (int d : android.view.InputDevice.getDeviceIds()) { android.view.InputDevice x = android.view.InputDevice.getDevice(d); if (x != null && !x.isVirtual() && (x.getSources() & android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD) return true; }
+        return false;
+    }
+    private void open(String json, Class<?> screen) {
         runOnUiThread(() -> {
             String page = web.getUrl();
             if (page == null || !page.startsWith("http") || !known(page)) return;   // only your JD server may start the player
             Uri x = Uri.parse(page);
             String base = x.getScheme() + "://" + x.getEncodedAuthority();
             handedOff = true;
-            PlayerActivity.request = json;
-            startActivityForResult(new Intent(this, PlayerActivity.class).putExtra("base", base)
+            if (screen == PlayerActivity.class) PlayerActivity.request = json;
+            gameJson = screen == EmuActivity.class ? json : null; gameAt = android.os.SystemClock.elapsedRealtime();
+            startActivityForResult(new Intent(this, screen).putExtra("base", base).putExtra("request", screen == EmuActivity.class ? json : null)
                 .putExtra("cookie", android.webkit.CookieManager.getInstance().getCookie(base)), PLAYER);
         });
     }
@@ -227,6 +245,11 @@ public class MainActivity extends Activity {
         super.onActivityResult(req, res, d);
         if (req != PLAYER) return;
         if (d != null) playerDone = d.getStringExtra("done");
+        else if (gameJson != null) {      // the emulator crashed: it has its own process, so JD is still here. Early on: try the web player instead
+            try { JSONObject g = new JSONObject(gameJson); playerDone = new JSONObject().put("kind", "game").put("id", g.optInt("id")).put("resume", g.optBoolean("resume"))
+                .put("failed", android.os.SystemClock.elapsedRealtime() - gameAt < 40000).toString(); } catch (Exception ignored) {}
+        }
+        gameJson = null;
     }
     private String asset(String name) {
         try (InputStream in = getAssets().open(name)) { ByteArrayOutputStream o = new ByteArrayOutputStream(); byte[] b = new byte[8192]; int n; while ((n = in.read(b)) > 0) o.write(b, 0, n); return o.toString("UTF-8"); } catch (Exception e) { return ""; }
@@ -417,6 +440,7 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 21) finishAndRemoveTask(); else finish();
     }
     @Override protected void onDestroy() {
+        try { unregisterReceiver(gameClosed); } catch (Exception ignored) {}
         try { root.removeAllViews(); web.destroy(); } catch (Exception ignored) {}
         super.onDestroy();
         if (isFinishing()) android.os.Process.killProcess(android.os.Process.myPid());   // nothing of JD keeps running

@@ -100,7 +100,7 @@ public class PlayerActivity extends Activity {
         live = "live".equals(req.optString("kind"));
         duration = (long) (req.optDouble("duration", 0) * 1000);
         channel = req.optInt("index");
-        http = client();
+        http = client(base, cookie);
         build();
         makePlayer();
         if (live) tune(0); else load(ORIGINAL, (long) (req.optDouble("position", 0) * 1000));
@@ -110,7 +110,7 @@ public class PlayerActivity extends Activity {
     }
 
     // ---------- network: your JD sign-in goes along; a home server's own certificate is accepted for that server only ----------
-    private OkHttpClient client() {
+    static OkHttpClient client(String base, String cookie) {
         final String host = Uri.parse(base).getHost(), auth = Uri.parse(base).getEncodedAuthority();
         OkHttpClient.Builder k = new OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(40, TimeUnit.SECONDS)
             .addNetworkInterceptor(c -> {

@@ -20,9 +20,23 @@
       }));
     }).catch(function () { return webPlay.call(M, id, opts); });
   };
+  // games: the app downloads the game and runs it with its own emulator. Systems it doesn't have go to the web player.
+  M.nativeGame = function (id, resume) {
+    var web = function () { location.href = '/play/' + id + '?web=1' + (resume ? '&resume=1' : ''); };
+    var el = document.activeElement;
+    fetch('/play/' + id + '?web=1' + (resume ? '&resume=1' : '')).then(function (r) { return r.text(); }).then(function (t) {
+      var m = t.match(/window\.JD = (\{.*?\});<\/script>/), c = m && JSON.parse(m[1]);
+      if (!c || !N.playGame || N.gameSystems().split(',').indexOf(c.system) < 0) return web();
+      c.user = c.uid || (document.querySelector('#meName') || {}).textContent || '';
+      now = { item: {}, el: el };
+      N.playGame(JSON.stringify(c));
+      setTimeout(function () { var l = document.querySelector('.launch'); if (l) l.remove(); }, 600);
+    }).catch(web);
+  };
   // the player closed: play the next episode, or go back to exactly where you were
   M.nativeDone = function (r) {
     var was = now; now = null;
+    if (r.kind === 'game' && r.failed) { location.href = '/play/' + r.id + '?web=1' + (r.resume ? '&resume=1' : ''); return; }
     if (r.ended && was && was.item.next) return M.play(was.item.next.id, { from: 0 });
     if (r.kind === 'video' && /^#\/(movie|show)/.test(location.hash)) {
       return Promise.resolve(M.route(location.hash)).then(function () { var b = document.querySelector('#dPlay, #sPlay'); if (b) b.focus(); });

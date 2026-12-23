@@ -32,6 +32,8 @@
   };
 
   // ---- EmulatorJS configuration ----
+  // a TV box draws a 4x bigger picture than an old game needs: one dot per dot is plenty, and leaves time for the sound
+  if (/JDTV|AFT[A-Z0-9]|Android TV|GoogleTV/.test(navigator.userAgent)) try { Object.defineProperty(window, 'devicePixelRatio', { get: () => 1 }); } catch {}
   window.EJS_player = '#game';
   window.EJS_core = cfg.core;
   window.EJS_gameUrl = cfg.rom;
@@ -174,7 +176,11 @@
     const n = id.replace(/\(.*?\)/g, '').replace(/STANDARD GAMEPAD/i, '').trim();
     return n.length > 26 ? n.slice(0, 26) + '…' : n || 'Controller';
   }
+  let padsShown = '';
   function renderPads(list) {
+    const key = list.map((p) => p.index + p.id).join('|');
+    if (key === padsShown) return;                      // only when a controller comes or goes: this runs every frame
+    padsShown = key;
     $('pads').innerHTML = list.map((p, i) => `<span class="pad" style="--c:${COLORS[i % 4]}"><b>P${i + 1}</b>${padName(p.id).replace(/[<>&]/g, '')}</span>`).join('');
   }
   function poll() {

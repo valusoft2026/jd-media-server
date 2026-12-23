@@ -94,7 +94,7 @@ let JD_THEMES = [];
     const s = S.byId[g.system] || {};
     const badge = opts.badge ? `<span class="badge">${esc(opts.badge)}</span>` : g.players >= 2 ? `<span class="badge">${g.players}P</span>` : '';
     return `<button class="box nav" data-id="${g.id}" style="--c:${s.color}" aria-label="${esc(g.title)}">
-      <div class="art"><img loading="lazy" src="${opts.snap ? artUrl(g, 'snap') : artUrl(g)}" alt="" onerror="this.onerror=null;this.src='${artUrl(g)}'"></div>
+      <div class="art"><img loading="lazy" decoding="async" src="${opts.snap ? artUrl(g, 'snap') + '&small=1' : artUrl(g) + '?small=1'}" alt="" onerror="this.onerror=null;this.src='${artUrl(g)}'"></div>
       ${g.favorite ? '<span class="fav">★</span>' : ''}${badge}${g.pending && !g.art.box ? '<span class="finding">Finding art…</span>' : ''}<span class="lbl">${esc(g.title)}</span></button>`;
   }
   function wireBoxes(root, list, onPick) {
@@ -269,7 +269,149 @@ let JD_THEMES = [];
   }
 
   // ================= GAME STORE (shelves) =================
+  // ================= TV + PHONE: consoles → categories → games =================
+  // Two steps instead of one endless wall: pick a console, then a category; its games show next to it.
+  // Only the covers on screen exist on the page, so 5,000 games scroll like 50.
+  const compact = () => document.documentElement.classList.contains('tv') || matchMedia('(max-width: 760px)').matches;
+  async function storeCompact() { const _h = location.hash;
+    setCrumbs([['Arcade', '']]); setGlow(null);
+    await loadSystems();
+    const list = S.systems.filter((s) => s.games).sort((a, b) => b.games - a.games);
+    if (!list.length) return emptyArcade();
+    const [recent, all] = await Promise.all([api('/api/arcade/games?recent=1&limit=12'), api('/api/arcade/browse')]);
+    const kinds = all.cats.filter((c) => !['recent', 'all', 'Other', 'Extras', 'vertical'].includes(c.id));
+    if (location.hash !== _h) return;
+    view.innerHTML = `${shelf('Continue playing', recent, null)}
+      <div class="section-h"><h2>Consoles</h2></div>
+      <div class="ctiles">${list.map((s) => `<a class="ctile nav" href="#/system/${s.id}" style="--c:${s.color}"><span class="cph"><img loading="lazy" decoding="async" src="/api/arcade/systems/${s.id}/photo?small=1" alt="" onerror="this.remove()"></span><b>${esc(s.name)}</b><small>${plural(s.games, 'game')}</small></a>`).join('')}</div>
+      <div class="section-h"><h2>All consoles by category</h2></div>
+      <div class="ctiles kinds">${kinds.map((c) => `<a class="ctile nav" href="${c.id === 'fav' ? '#/list/fav' : /^p\d$/.test(c.id) ? '#/players/' + c.id[1] : '#/cat/' + encodeURIComponent(c.id)}" style="--c:${CAT_COLORS[c.id] || '#4FD1C5'}"><b>${esc(c.name)}</b><small>${plural(c.n, 'game')}</small></a>`).join('')}</div>
+      <div class="section-h"><h2>Play with friends</h2></div>
+      <div class="ctiles kinds"><a class="ctile nav" href="#/online"><b>Host a game</b><small>Your lobbies &amp; invite links</small></a><a class="ctile nav" href="#/online/join"><b>Join a friend</b><small>Paste their invite link</small></a></div>`;
+    wireBoxes(view, recent);
+  }
+
+  let B = null;                                            // the browser on screen
+  async function browsePage(system, want, crumbs) { const _h = location.hash;
+    if (!S.systems.length) await loadSystems();
+    const sys = system ? S.byId[system] : null, q = system ? `system=${system}&` : '', key = 'jd.browse.' + _h, tv = document.documentElement.classList.contains('tv');
+    setCrumbs(crumbs); setGlow(null);
+    const { cats } = await api(`/api/arcade/browse?${q}`);
+    if (location.hash !== _h) return;
+    let was = {}; try { was = JSON.parse(sessionStorage.getItem(key) || '{}'); } catch {}
+    const has = (id) => cats.some((c) => c.id === id);
+    const b = B = { cat: has(was.cat) ? was.cat : has(want) ? want : (cats.find((c) => c.id !== 'recent' && c.id !== 'fav' && c.id !== 'all') || cats.find((c) => c.id === 'all') || cats[0])?.id, i: 0, total: 0, items: [], asked: new Set(), cells: new Map(), cols: 3, run: 0 };
+    if (!b.cat) { view.innerHTML = '<div class="empty-state"><h2>No games here yet</h2></div>'; return; }
+    view.innerHTML = `<div class="browse"><nav class="bcats" aria-label="Categories">${cats.map((c) => `<button class="bcat nav" data-cat="${esc(c.id)}"><span>${esc(c.name)}</span><small>${c.n}</small></button>`).join('')}</nav>
+      <section class="bmain"><div class="bhead"><h2></h2><span class="binfo"></span></div><div class="bletters"></div><div class="bscroll"><div class="bgrid"></div></div></section></div>`;
+    document.body.classList.add('browsing');
+    const root = $('.browse'), scroll = $('.bscroll'), grid = $('.bgrid'), lets = $('.bletters');
+    Object.assign(b, { root, grid, lets });
+    const save = () => sessionStorage.setItem(key, JSON.stringify({ cat: b.cat, i: b.i }));
+    const top = () => (tv ? scroll.scrollTop : Math.max(0, -grid.getBoundingClientRect().top));
+    const height = () => (tv ? scroll.clientHeight : innerHeight);
+    const measure = () => {
+      const w = grid.clientWidth, gap = tv ? 20 : 12;
+      b.cols = tv ? 5 : Math.max(3, Math.floor(w / 130)); b.cw = (w - gap * (b.cols - 1)) / b.cols; b.gap = gap; b.rh = Math.round(b.cw + (tv ? 62 : 52));
+      grid.style.height = Math.ceil(b.total / b.cols) * b.rh + 'px';
+      for (const [i, c] of b.cells) place(c, i);
+    };
+    const place = (c, i) => { c.style.width = b.cw + 'px'; c.style.height = b.rh - (tv ? 16 : 10) + 'px'; c.style.transform = `translate(${(i % b.cols) * (b.cw + b.gap)}px, ${Math.floor(i / b.cols) * b.rh}px)`; };
+    const fill = (c, g) => {
+      const s = S.byId[g.s] || {};
+      c.dataset.id = g.id; c.style.setProperty('--c', s.color || '#334155'); c.setAttribute('aria-label', g.t);
+      c.innerHTML = `<span class="bart${g.v ? '' : ' none'}">${g.v ? `<img decoding="async" src="/api/arcade/games/${g.id}/art?small=1&v=${g.v}" alt="">` : `<i>${esc(g.t)}</i>`}</span><span class="blbl">${esc(g.t)}</span>`;
+    };
+    const PAGE = 60;
+    const ask = async (p) => {
+      if (b.asked.has(p)) return; b.asked.add(p);
+      const run = b.run, d = await api(`/api/arcade/browse/games?${q}cat=${encodeURIComponent(b.cat)}&offset=${p * PAGE}&limit=${PAGE}`).catch(() => null);
+      if (B !== b || run !== b.run) return;
+      if (!d) { b.asked.delete(p); return; }
+      d.games.forEach((g, k) => { b.items[p * PAGE + k] = g; const c = b.cells.get(p * PAGE + k); if (c && !c.dataset.id) fill(c, g); });
+      if (document.activeElement?.closest?.('.bcell')) info();
+      return d;
+    };
+    const draw = () => {
+      if (B !== b || !grid.isConnected) return;
+      const t = top(), h = height(), from = Math.max(0, Math.floor((t - h * .7) / b.rh)) * b.cols, to = Math.min(b.total, Math.ceil((t + h * 1.7) / b.rh) * b.cols);
+      for (const [i, c] of b.cells) if ((i < from || i >= to) && c !== document.activeElement) { c.remove(); b.cells.delete(i); }
+      for (let i = from; i < to; i++) if (!b.cells.has(i)) {
+        const c = document.createElement('button'); c.className = 'bcell nav'; c.dataset.i = i; place(c, i);
+        if (b.items[i]) fill(c, b.items[i]);
+        b.cells.set(i, c); grid.appendChild(c);
+      }
+      for (let p = Math.floor(from / PAGE); p * PAGE < to; p++) ask(p);
+      const cur = Object.entries(b.letters || {}).filter(([, n]) => n <= (tv ? b.i : Math.floor(t / b.rh) * b.cols)).pop()?.[0];
+      $$('.bletters button').forEach((x) => x.classList.toggle('on', x.dataset.l === cur));
+    };
+    const info = () => {
+      const g = document.activeElement?.closest?.('.bcell') && b.items[b.i];
+      $('.bhead h2').textContent = g ? g.t : cats.find((c) => c.id === b.cat).name;
+      $('.binfo').textContent = g ? [sys ? '' : S.byId[g.s]?.name, g.y, g.c, g.p > 1 ? `${g.p} players` : ''].filter(Boolean).join(' · ') : b.cat === 'Other' ? 'JD hasn’t found what kind of game these are' : plural(b.total, 'game');
+    };
+    b.cell = (i, focus = true) => {                       // go to a game: its row sits in the middle
+      b.i = Math.max(0, Math.min(b.total - 1, i));
+      const row = Math.floor(b.i / b.cols);
+      if (tv) scroll.scrollTop = Math.max(0, row * b.rh - (height() - b.rh) / 2);
+      else window.scrollTo(0, scrollY + grid.getBoundingClientRect().top + row * b.rh - 120);
+      draw();
+      if (focus) b.cells.get(b.i)?.focus({ preventScroll: true });
+    };
+    b.show = async (cat, i = 0) => {
+      b.run++; b.cat = cat; b.i = i; b.items = []; b.asked = new Set(); b.cells.forEach((c) => c.remove()); b.cells.clear(); save();
+      $$('.bcat').forEach((x) => x.classList.toggle('on', x.dataset.cat === cat));
+      if (!tv) $('.bcat.on').scrollIntoView({ block: 'nearest', inline: 'center' });
+      b.total = cats.find((c) => c.id === cat).n; b.letters = {}; info(); measure(); scroll.scrollTop = 0;
+      const run = b.run, d = await ask(Math.floor(i / PAGE));
+      if (!d || run !== b.run) return;
+      b.total = d.total; b.letters = d.letters;
+      const ls = Object.keys(d.letters);
+      lets.innerHTML = d.total > 40 && ls.length > 4 ? ls.map((l) => `<button class="nav" data-l="${l}">${l}</button>`).join('') : ''; lets.hidden = !lets.innerHTML;
+      fit(); info();
+      if (i) b.cell(i, false); else draw();
+    };
+    const fit = () => { if (tv) scroll.style.height = Math.max(200, innerHeight - scroll.getBoundingClientRect().top - scrollY) + 'px'; measure(); };
+    b.pick = (el) => { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); if (el.dataset.cat !== b.cat) { clearTimeout(b.t); b.t = setTimeout(() => B === b && b.show(el.dataset.cat), 180); } };
+    let raf = 0; const onScroll = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); }); };
+    b.off = () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onSize); clearTimeout(b.t); };
+    const onSize = () => { fit(); draw(); };
+    (tv ? scroll : window).addEventListener('scroll', onScroll, { passive: true }); window.addEventListener('resize', onSize);
+    root.addEventListener('focusin', (e) => { const c = e.target.closest('.bcell'); if (c) { b.i = Number(c.dataset.i); save(); } info(); });
+    root.addEventListener('click', (e) => {
+      const c = e.target.closest('.bcell'), k = e.target.closest('.bcat'), l = e.target.closest('[data-l]');
+      if (c?.dataset.id) { b.i = Number(c.dataset.i); save(); sessionStorage.setItem('jd.lastGame', c.dataset.id); location.hash = `#/game/${c.dataset.id}`; }
+      else if (k) { clearTimeout(b.t); const same = k.dataset.cat === b.cat; (same ? Promise.resolve() : b.show(k.dataset.cat)).then(() => { if (tv) b.cell(same ? b.i : 0); else if (scrollY > 200) window.scrollTo(0, 0); }); }
+      else if (l) b.cell(b.letters[l.dataset.l], tv);
+    });
+    await b.show(b.cat, was.cat === b.cat ? was.i || 0 : 0);
+    if (B !== b || !tv) return;
+    if (was.cat) b.cell(b.i); else $('.bcat.on').focus({ preventScroll: true });
+  }
+  // the remote: Up/Down walk the categories (games follow), Right goes into the games, Left comes back out
+  document.addEventListener('nav:dir', (e) => {
+    const b = B, a = document.activeElement, d = e.detail;
+    if (!b || !b.root.isConnected || !b.root.contains(a) || !document.documentElement.classList.contains('tv')) return;
+    const stop = () => e.preventDefault(), cat = () => { stop(); const c = $('.bcat.on'); c.focus({ preventScroll: true }); c.scrollIntoView({ block: 'nearest' }); };
+    if (a.matches('.bcat')) {
+      const n = d === 'down' ? a.nextElementSibling : d === 'up' ? a.previousElementSibling : null;
+      if (n) { stop(); b.pick(n); } else if (d === 'down') stop();
+      else if (d === 'right') { stop(); clearTimeout(b.t); if (a.dataset.cat !== b.cat) b.show(a.dataset.cat).then(() => b.cell(0)); else b.cell(b.i); }
+    } else if (a.matches('.bcell')) {
+      const i = Number(a.dataset.i), col = i % b.cols;
+      if (d === 'left') { if (col) { stop(); b.cell(i - 1); } else cat(); }
+      else if (d === 'right') { stop(); if (col < b.cols - 1 && i + 1 < b.total) b.cell(i + 1); }
+      else if (d === 'down') { stop(); if (Math.floor(i / b.cols) < Math.floor((b.total - 1) / b.cols)) b.cell(i + b.cols); }
+      else if (i >= b.cols) { stop(); b.cell(i - b.cols); }
+      else if (!b.lets.hidden) { stop(); (b.lets.querySelector('.on') || b.lets.firstElementChild).focus({ preventScroll: true }); }
+    } else if (a.matches('[data-l]')) {
+      if (d === 'down') { stop(); b.cell(b.i); }
+      else if (d === 'left' || d === 'right') { const n = d === 'left' ? a.previousElementSibling : a.nextElementSibling; if (n) { stop(); n.focus({ preventScroll: true }); } else if (d === 'left') cat(); else stop(); }
+    }
+  });
+
   async function store() { const _h = location.hash;
+    if (compact()) return storeCompact();
     setCrumbs([['Arcade', '']]); setGlow(null);
     await loadSystems();
     const total = S.systems.reduce((n, s) => n + s.games, 0);
@@ -300,7 +442,7 @@ let JD_THEMES = [];
     const first = $('.box'); if (first) first.focus({ preventScroll: true });
   }
   function emptyArcade() {
-    if (location.hash !== _h) return; view.innerHTML = `<div class="empty-state" style="margin-top:30px"><h2>Let’s fill your arcade</h2>
+    view.innerHTML = `<div class="empty-state" style="margin-top:30px"><h2>Let’s fill your arcade</h2>
       <p>Drop ROMs or zips into the folder for their system inside your games folder (<code>${esc(S.cache.master || 'Settings → Games')}</code>), drag them onto this page, or link folders you already have under Settings → Games. JD adds them and downloads the art automatically.</p>
       <div class="actions" style="justify-content:center"><button class="btn primary nav" id="emptyAdd">${icon(I.upload)}Add games</button><a class="btn nav" href="#/settings/games">${icon(I.folder)}Game locations</a></div></div>`;
     $('#emptyAdd').onclick = () => $('#file').click();
@@ -319,6 +461,7 @@ let JD_THEMES = [];
   // grouped by kind of game and by how many can play.
   let sysFlowI = Number(sessionStorage.getItem('jd.sysflow') || 0);
   async function systemsPage() { const _h = location.hash;
+    if (compact()) return storeCompact();
     setCrumbs([['Arcade', '#/arcade'], ['Systems', '']]); setGlow(null);
     await loadSystems();
     const showAll = localStorage.getItem('jd.allsys') === '1';
@@ -382,6 +525,7 @@ let JD_THEMES = [];
   }
   const CAT_COLORS = { Fighting: '#DC2626', "Beat 'em Up": '#EA580C', Shooter: '#7C3AED', Platform: '#16A34A', Racing: '#0EA5E9', Sports: '#CA8A04', 'Puzzle & Party': '#DB2777', RPG: '#4338CA', Adventure: '#0F766E', Action: '#B91C1C', 'Strategy & Sim': '#475569', 'Pinball & Casino': '#9333EA', Music: '#E11D48', Other: '#64748B' };
   async function categoriesPage() { const _h = location.hash;
+    if (compact()) return browsePage(null, null, [['Arcade', '#/arcade'], ['Categories', '']]);
     setCrumbs([['Arcade', '#/arcade'], ['Categories', '']]); setGlow(null);
     const c = await api('/api/arcade/categories');
     const pc = (p) => Object.values(c.players[p]).reduce((a, b) => a + b, 0);
@@ -475,9 +619,11 @@ let JD_THEMES = [];
       $('#emptyAdd').focus();
       return;
     }
+    if (compact()) return browsePage(id, null, [['Arcade', '#/arcade'], [s.name, '']]);
     await listPage('sys:' + id, s.name, `/api/arcade/games?system=${id}`, [['Arcade', '#/arcade'], ['Systems', '#/systems'], [s.name, '']]);
   }
   async function playersPage(n, genre) {
+    if (compact() && !genre) return browsePage(null, 'p' + n, [['Arcade', '#/arcade'], ['Categories', '']]);
     const cats = await api('/api/arcade/categories');
     const sub = cats.players[n] || {};
     const bar = `<div class="toolbar"><a class="chip nav${!genre ? ' on' : ''}" href="#/players/${n}">All</a>${Object.entries(sub).sort((a, b) => b[1] - a[1]).map(([k, c]) => `<a class="chip nav${genre === k ? ' on' : ''}" href="#/players/${n}/${encodeURIComponent(k)}">${esc(k)} <small>${c}</small></a>`).join('')}
@@ -1226,6 +1372,7 @@ let JD_THEMES = [];
     const h = location.hash || '#/';
     let m;
     closeModal();
+    if (B) { B.off?.(); B = null; } document.body.classList.remove('browsing');
     if (!h.startsWith('#/search') && !h.startsWith('#/sys-search')) $('#q').value = '';
     { const sys = (h.match(/^#\/(?:system|sys-search)\/(\w+)/) || [])[1]; $('#q').placeholder = sys && S.byId[sys] ? `Search ${S.byId[sys].name} games…` : 'Search movies, shows, channels, games…'; }
     document.body.dataset.page = h.split('/')[1] || 'home';
@@ -1235,10 +1382,11 @@ let JD_THEMES = [];
       if ((m = h.match(/^#\/game\/(\d+)/))) return await gamePage(m[1]);
       if ((m = h.match(/^#\/system\/(\w+)/))) return await systemPage(m[1]);
       if ((m = h.match(/^#\/players\/(\d)(?:\/(.+))?/))) return await playersPage(Number(m[1]), m[2] ? decodeURIComponent(m[2]) : null);
-      if ((m = h.match(/^#\/cat\/(.+)/))) { const c = decodeURIComponent(m[1]); return await listPage('c:' + c, c, `/api/arcade/games?category=${encodeURIComponent(c)}`, [['Arcade', '#/arcade'], ['Categories', '#/categories'], [c, '']]); }
+      if ((m = h.match(/^#\/cat\/(.+)/))) { const c = decodeURIComponent(m[1]); if (compact()) return await browsePage(null, c, [['Arcade', '#/arcade'], ['Categories', '']]); return await listPage('c:' + c, c, `/api/arcade/games?category=${encodeURIComponent(c)}`, [['Arcade', '#/arcade'], ['Categories', '#/categories'], [c, '']]); }
       if ((m = h.match(/^#\/list\/(\w+)/))) {
         const k = m[1], map = { fav: ['Favorites', 'fav=1'], recent: ['Recently played', 'recent=1'], vertical: ['Vertical games', 'vertical=1'] };
         const [t, q] = map[k] || map.fav;
+        if (compact()) return await browsePage(null, k, [['Arcade', '#/arcade'], [t, '']]);
         return await listPage('l:' + k, t, `/api/arcade/games?${q}`, [['Arcade', '#/arcade'], [t, '']]);
       }
       if ((m = h.match(/^#\/search\/(.+)/))) { const q = decodeURIComponent(m[1]); if ($('#q').value !== q) $('#q').value = q; return await window.JDMedia.search(q); }

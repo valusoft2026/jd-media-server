@@ -19,6 +19,8 @@ jobs:
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
         run: if [ -n "$KS" ]; then echo "$KS" | base64 -d > $RUNNER_TEMP/jd.keystore; echo "JD_KEYSTORE=$RUNNER_TEMP/jd.keystore" >> $GITHUB_ENV; fi
+      - name: Emulator cores
+        run: sh clients/android/get-cores.sh
       - name: Build APK
         working-directory: clients/android
         env:

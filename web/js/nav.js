@@ -158,7 +158,7 @@
   function land() {
     const a = document.activeElement;
     if (!isTV() || inMenu() || document.getElementById('modal') || document.body.classList.contains('playing') || (a && a !== document.body && a.isConnected && a.getClientRects().length)) return;
-    const f = document.querySelector('#view [data-autofocus]') || [...document.querySelectorAll('#view :is(.hero .btn, .wcard, .fcard, .pcard, .acard, .box, .ph, .gch)')].find((e) => e.getClientRects().length) || document.querySelector('#view .nav');
+    const f = document.querySelector('#view [data-autofocus]') || [...document.querySelectorAll('#view :is(.hero .btn, .wcard, .fcard, .pcard, .acard, .box, .ctile, .ph, .gch)')].find((e) => e.getClientRects().length) || document.querySelector('#view .nav');
     if (f) { focus(f); if (!f.closest('.guide')) window.scrollTo(0, 0); }
   }
   window.JDNav = { land, move, focus, openMenu, closeMenu };

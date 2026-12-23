@@ -119,7 +119,7 @@ app.get('/play/:id', (req, res) => {
   if (!s || s.mode !== 'browser') return res.redirect(`/#/game/${g.id}`);
   const pg = arcade.publicGame(g, req.user.id);
   const cfg = {
-    id: g.id, title: g.title, system: s.id, systemName: s.name, ejs: s.ejs, core: s.core, threads: !!s.threads,
+    id: g.id, uid: req.user.id, title: g.title, system: s.id, systemName: s.name, ejs: s.ejs, core: s.core, threads: !!s.threads,
     rom: `/api/arcade/games/${g.id}/rom/${encodeURIComponent(g.kind === 'file' ? g.file_name : `${g.title}.zip`)}`, romName: g.kind === 'file' ? g.file_name : `${g.title}.zip`,
     bios: biosUrl(s), resume: req.query.resume === '1' && pg.hasSave, color: s.color,
     art: pg.art.box, snap: pg.art.snap, year: g.year, genre: g.genre, players: g.players, arcade: pg.arcade

@@ -13,3 +13,4 @@ clients/android/app/build/
 clients/android/.gradle/
 *.log
 __pycache__/
+clients/android/app/src/main/jniLibs/

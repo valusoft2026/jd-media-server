@@ -93,3 +93,20 @@ html.native #tvFs2, html.native .tvplayer { display: none !important; }
 html.native .tvtop { display: block; min-height: 84px; }
 html.native .tvnow { max-width: 900px; }
 html.native .guide { max-height: calc(100vh - 250px); }
+
+/* ---------- Arcade ---------- */
+html.tv .ctiles { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 22px; }
+html.tv .ctile:focus-visible { background: var(--text) !important; color: var(--bg) !important; box-shadow: 0 0 0 4px var(--focus) !important; } html.tv .ctile:focus-visible small { color: inherit; }
+html.tv body.browsing main { padding-bottom: 0; }
+html.tv .browse { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 28px; }
+html.tv .bcats { height: calc(100vh - 78px); overflow-y: auto; padding: 0 0 24px; scrollbar-width: none; }
+html.tv .bcat { width: 100%; padding: 0 14px; height: 46px; border-radius: 10px; font-size: 16px; }
+html.tv .bcat:focus-visible { background: var(--text) !important; color: var(--bg) !important; } html.tv .bcat:focus-visible small { color: inherit; }
+html.tv .bhead h2 { font-size: 26px; } html.tv .binfo { font-size: 16px; }
+html.tv .bletters button:focus-visible { background: var(--text) !important; color: var(--bg) !important; }
+html.tv .bscroll { overflow-y: auto; overflow-x: hidden; margin: 0 -8px; padding: 8px 8px 0; scrollbar-width: none; }
+html.tv .bcell:focus-visible .bart { box-shadow: 0 0 0 4px var(--focus) !important; }
+html.tv .blbl { font-size: 15px; line-height: 19px; max-height: 38px; }
+/* covers elsewhere: whole box, whole title */
+html.tv .box .art img { object-fit: contain; }
+html.tv .grid .box .lbl { height: auto; max-height: calc(8px + 2.6em); line-height: 1.3; }
