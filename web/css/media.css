@@ -446,3 +446,20 @@ body.mnp-open #view { padding-right: 410px; }
 button.li { border: 0; color: inherit; font: inherit; text-align: left; width: 100%; cursor: pointer; } button.li:hover { background: var(--glass2); } button.li .dbar { display: block; margin-top: 7px; max-width: 420px; }
 .li.sub { margin-left: 26px; } .stepv { min-width: 64px; text-align: center; } .seg.wrap { flex-wrap: wrap; margin-top: 10px; } .btn.on { color: var(--accent); }
 .fair { max-height: 34vh; overflow: auto; }
+
+/* ---------- the 3D look (optional) ---------- */
+.stage3d { --c: #5b8cff; position: relative; height: min(70vh, 720px); min-height: 400px; margin: 0 0 20px; border-radius: 26px; overflow: hidden; color: #fff; isolation: isolate;
+  background: radial-gradient(90% 80% at 50% 34%, color-mix(in srgb, var(--c) 30%, transparent), transparent 70%), linear-gradient(#070a14, #0b1020 55%, #04060c); transition: --c .4s; }
+.stage3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
+.stage3d::after { content: ''; position: absolute; inset: 0; background: #04060c; opacity: 0; pointer-events: none; transition: opacity .2s ease .24s; } .stage3d.fly::after { opacity: 1; }
+.st-info { position: absolute; left: 0; right: 0; bottom: 74px; text-align: center; pointer-events: none; text-shadow: 0 2px 18px rgba(0,0,0,.8); transition: opacity .15s; }
+.st-info h1 { margin: 2px 0 0; font-size: clamp(24px, 3vw, 40px); color: #fff; } .st-info small { font-size: 14px; color: rgba(255,255,255,.78); }
+.stage3d.fly :is(.st-info, .st-dock) { opacity: 0; }
+.st-dock { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 6px 28px; } .st-dock::-webkit-scrollbar { display: none; }
+.st-dock a { flex: 0 0 auto; padding: 9px 17px; border-radius: 99px; background: rgba(255,255,255,.1); color: #fff; font-weight: 600; font-size: 14px; white-space: nowrap; text-decoration: none; }
+.st-dock a:first-child { margin-left: auto; } .st-dock a:last-child { margin-right: auto; }
+.st-dock a.on { background: rgba(255,255,255,.24); } .st-dock a:focus-visible { background: #fff !important; color: #0a0d16 !important; outline: none; box-shadow: 0 0 0 3px var(--c); }
+.stage3d.consoles { height: min(80vh, 860px); }
+html.tv .stage3d { height: 74vh; min-height: 0; border-radius: 18px; } html.tv .stage3d.consoles { height: 82vh; }
+@media (max-width: 760px) { .stage3d { height: 56vh; min-height: 340px; border-radius: 18px; } }
+.stage3d.screens .st-info h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .stage3d.screens .st-info { bottom: 68px; } .stage3d.screens .st-info small { font-size: 16px; font-weight: 600; }

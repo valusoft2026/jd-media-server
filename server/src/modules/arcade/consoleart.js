@@ -20,7 +20,7 @@ const UA = 'JD-Home-Media-Center/0.3 (https://github.com/valusoft2026; open-sour
 let sharp = null; try { sharp = require('sharp'); } catch {}
 // No photo (offline, or none on Wikipedia): fan out three of that system's box covers instead
 async function collage(id) {
-  const out = path.join(dir(), `${id}.collage.png`);
+  const out = path.join(dir(), `${id}.collage2.png`);
   const { db } = require('../../core/db');
   const rows = db.prepare("SELECT COALESCE(art_box, art) a FROM games WHERE system = ? AND dup_of IS NULL AND COALESCE(art_box, art) IS NOT NULL AND COALESCE(art_box, art) NOT LIKE '%.svg' ORDER BY (players >= 2) DESC, year LIMIT 3").all(id).map((r) => r.a).filter((a) => fs.existsSync(a));
   if (!rows.length || !sharp) return null;
@@ -30,7 +30,9 @@ async function collage(id) {
   const pos = rows.length === 1 ? [[0, 0]] : rows.length === 2 ? [[-120, -6], [120, 6]] : [[-230, -8], [230, 8], [0, 0]];
   for (let i = 0; i < rows.length; i++) {
     const [dx, rot] = pos[i];
-    const img = await sharp(rows[i]).resize(cw, ch, { fit: 'cover' }).extend({ top: 6, bottom: 6, left: 6, right: 6, background: { r: 255, g: 255, b: 255, alpha: 0.9 } }).rotate(rot, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+    const card = await sharp(rows[i]).resize(cw, ch, { fit: 'cover' }).png().toBuffer();
+    const framed = await sharp(card).extend({ top: 6, bottom: 6, left: 6, right: 6, background: { r: 255, g: 255, b: 255, alpha: 0.9 } }).png().toBuffer();       // sharp turns the picture before it adds the frame, so they're separate steps
+    const img = await sharp(framed).rotate(rot, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
     const m = await sharp(img).metadata();
     layers.push({ input: img, left: Math.round(W / 2 + dx - m.width / 2), top: Math.round(H / 2 - m.height / 2) });
   }

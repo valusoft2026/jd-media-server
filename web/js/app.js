@@ -122,9 +122,28 @@ let JD_THEMES = [];
     { id: 'music', label: 'Music', sub: [['Radio', '#/music/radio'], ['Spotify', '#/music/spotify'], ['Apple Music', '#/music/apple'], ['YouTube Music', '#/music/youtube'], ['More services', '#/music/services']] },
     { id: 'settings', label: 'Settings', sub: [['General', '#/settings/general'], ['Games', '#/settings/games'], ['Videos', '#/settings/videos'], ['Live TV', '#/settings/livetv'], ['Photos', '#/settings/photos'], ['Users', '#/settings/users']] }
   ];
+  // ================= THE 3D LOOK (optional, per screen; see stage3d.js) =================
+  const D3 = {
+    live: null,
+    pref: () => { try { return localStorage.getItem('jd.3d') || 'off'; } catch { return 'off'; } },       // off | on | lite | slow (switched itself off)
+    on: () => ['on', 'lite'].includes(D3.pref()),
+    lite: () => D3.pref() === 'lite' || /Android|iPhone|iPad|AFT[A-Z]|JDTV|Tizen|Web0S/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) <= 4,
+    leave() { D3.live?.dispose(); D3.live = null; },
+    html: (items, cls = '') => `<section class="stage3d ${cls}" aria-label="3D view"><canvas aria-hidden="true"></canvas><div class="st-info"><small></small><h1></h1></div><nav class="st-dock">${items.map((x) => `<a class="nav" href="${x.href}">${esc(x.name)}</a>`).join('')}</nav></section>`,
+    async start(items, opts) {
+      const box = $('.stage3d'); if (!box) return;
+      const off = (why) => { D3.live = null; if (why !== 'lost') try { localStorage.setItem('jd.3d', 'slow'); } catch {} toast(why === 'lost' ? 'The 3D picture stopped, so this page shows the normal look' : '3D is too much for this device, so JD went back to the normal look. You can change it in Settings → General', 8000); D3.skip = why === 'lost'; route(); };
+      try {
+        const m = await import('/js/stage3d.js?v=' + S.info.build); if (!box.isConnected) return;
+        await Promise.race([document.fonts?.load('700 40px Sora'), new Promise((r) => setTimeout(r, 600))]).catch(() => {}); if (!box.isConnected) return;
+        D3.leave(); D3.live = m.stage(box, { items, lite: D3.lite(), onSlow: off, ...opts }); if (!D3.live) off();
+      } catch (e) { console.warn('3D', e); if (box.isConnected) off(); }
+    }
+  };
+  window.JD3D = D3;
   let homeSel = Number(sessionStorage.getItem('jd.home') || 0);
   async function home() { const _h = location.hash;
-    if (window.JDSpine && window.JDSpine.mode() === 'spine') return heroHome();
+    if (D3.on() || (window.JDSpine && window.JDSpine.mode() === 'spine')) return heroHome();
     setCrumbs([]); setGlow(null);
     const recent = await api('/api/arcade/games?recent=1&limit=16').catch(() => []);
     const added = await api('/api/arcade/games?sort=added&limit=16').catch(() => []);
@@ -223,7 +242,16 @@ let JD_THEMES = [];
     const cont = mh ? [...mh.continue, ...mh.nextUp] : [];
     const row = (t, html, more) => html ? `<section class="mrow"><div class="shelf-h"><h2>${t}</h2>${more ? `<a class="nav" href="${more}">See all ›</a>` : ''}</div><div class="mscroll">${html}</div></section>` : '';
     const catTiles = cats.slice(0, 12).map((c, i) => `<a class="cattile nav${c.art ? ' art' : ''}" href="#/videos/genre/${encodeURIComponent(c.name)}" style="--h:${(i * 47) % 360}${c.art ? `;--art:url('${c.art}')` : ''}"><b>${esc(c.name)}</b><small>${c.count}</small></a>`).join('');
-    const theme = document.documentElement.dataset.theme;
+    const d3 = D3.on() && !D3.skip; D3.skip = false; let d3items = [];
+    if (d3) {
+      const COL = { live: '#ef4444', stream: '#8b5cf6', mylist: '#f59e0b', photos: '#22c55e', music: '#ec4899', arcade: '#3b82f6', settings: '#64748b' }, LIB = ['#06b6d4', '#f97316', '#a855f7', '#14b8a6', '#eab308'];
+      const pic = (x) => x && (x.backdrop || x.thumb || x.poster) || '';
+      const art = (s) => s.lib ? pic(((mh?.rows || []).find((r) => r.library === s.lib.id)?.items || []).find(pic)) : s.id === 'photos' ? (photos?.photos?.[0] ? `/api/photos/${photos.photos[0].id}/view` : '') : s.id === 'mylist' ? pic((ml?.items || []).find(pic))
+        : s.id === 'arcade' ? (recent.find((g) => g.art.snap) ? artUrl(recent.find((g) => g.art.snap), 'snap') : '') : '';
+      const SUB = { live: 'Guide, favorites and recordings', stream: 'Find it on your services', mylist: 'What you saved for later', photos: 'Timeline, albums and memories', music: 'Radio and your music services', arcade: `${S.systems.reduce((n, s) => n + s.games, 0).toLocaleString()} games`, settings: 'Make JD yours' };
+      d3items = (await window.JDSpine.sections()).filter((s) => s.id !== 'home').map((s, i) => ({ id: s.id, name: s.label, href: s.href, icon: s.svg, img: art(s), color: COL[s.id] || LIB[i % LIB.length], sub: s.lib ? `${(s.lib.count || 0).toLocaleString()} ${s.lib.kind === 'tv' ? 'shows' : 'videos'}` : SUB[s.id] || '' }));
+    }
+    const theme = d3 ? '' : document.documentElement.dataset.theme;
     // Dynamic Wall: a big tile for every section, each showing art from inside it
     let wall = '';
     if (theme === 'wall') {
@@ -241,7 +269,7 @@ let JD_THEMES = [];
     const flow = theme === 'flow3d' && feat.length > 1;
     const recentRows = (mh?.rows || []).filter((r) => r.items.length).map((r) => row(esc(r.title), r.items.map((x) => (r.kind === 'home' || r.kind === 'other' ? C.wide(x, { play: true }) : C.poster(x))).join(''), `#/videos/lib/${r.library}`)).join('');
     const ph = photos?.photos || [];
-    if (location.hash !== _h) return; view.innerHTML = `${wall}${flow ? `<section class="pflow" id="pflow">${feat.map((f, k) => `<a class="nav${/thumb|snap/.test(f.img) ? ' wide' : ''}" href="${f.more}" data-k="${k}" style="background-image:url('${f.img}')"><b>${esc(f.title)}</b></a>`).join('')}</section>` : ''}${!flow && feat.length ? `<section class="hhero" id="hhero" style="--img:url('${feat[0].img}')">${heroHtml(feat[0])}${feat.length > 1 ? `<div class="hh-dots">${feat.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}</section>` : ''}
+    if (location.hash !== _h) return; view.innerHTML = `${d3 ? D3.html(d3items, 'screens') : ''}${wall}${flow ? `<section class="pflow" id="pflow">${feat.map((f, k) => `<a class="nav${/thumb|snap/.test(f.img) ? ' wide' : ''}" href="${f.more}" data-k="${k}" style="background-image:url('${f.img}')"><b>${esc(f.title)}</b></a>`).join('')}</section>` : ''}${!d3 && !flow && feat.length ? `<section class="hhero" id="hhero" style="--img:url('${feat[0].img}')">${heroHtml(feat[0])}${feat.length > 1 ? `<div class="hh-dots">${feat.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}</section>` : ''}
       ${C && cont.length ? row('Continue watching', cont.map((x) => C.wide(x, { play: true })).join('')) : ''}
       ${recent.length ? row('Continue playing', recent.map((g) => boxHtml(g, { badge: g.hasSave ? 'RESUME' : '' })).join(''), '#/list/recent') : ''}
       ${catTiles ? row('Popular categories', catTiles) : ''}
@@ -249,9 +277,15 @@ let JD_THEMES = [];
       ${C ? recentRows : ''}
       ${ph.length ? row('Recent photos', ph.map((p) => `<a class="hph nav" href="#/photos"><img loading="lazy" src="/api/photos/${p.id}/thumb" alt=""></a>`).join(''), '#/photos') : ''}
       ${!feat.length && !cont.length && !recent.length ? `<div class="empty-state"><h2>Welcome to JD Media Server</h2><p>Add your movies, TV, home videos, photos and games — they’ll fill this screen.</p>${isAdmin() ? '<a class="btn primary nav" href="#/settings/videos">Add videos</a> <a class="btn nav" href="#/settings/games">Add games</a>' : ''}</div>` : ''}`;
-    backdrop(feat[0]?.img || '');
+    backdrop(d3 ? '' : feat[0]?.img || '');
     if (C) C.wire(view);
     wireBoxes(view, recent, (g) => (g.hasSave && g.playable ? launch(g, true) : (location.hash = `#/game/${g.id}`)));
+    if (d3) {
+      clearInterval(heroHome.t);
+      const was = sessionStorage.getItem('jd.3dhome'), k = Math.max(0, d3items.findIndex((x) => x.id === was));
+      $$('.st-dock a')[k]?.focus({ preventScroll: true });
+      return void D3.start(d3items, { start: k, onPick: (n) => sessionStorage.setItem('jd.3dhome', d3items[n].id) });
+    }
     let i = 0;
     const show = (k) => { const el = $('#hhero'); if (!el) return; i = k; el.classList.add('swap'); setTimeout(() => { el.style.setProperty('--img', `url('${feat[i].img}')`); el.querySelector('.hh-in').outerHTML = heroHtml(feat[i]); $$('.hh-dots i', el).forEach((d, j) => d.classList.toggle('on', j === i)); el.classList.remove('swap'); $('#hhPlay').onclick = feat[i].play; backdrop(feat[i].img); }, 350); };
     if ($('#hhPlay')) $('#hhPlay').onclick = feat[0].play;
@@ -461,6 +495,19 @@ let JD_THEMES = [];
   // grouped by kind of game and by how many can play.
   let sysFlowI = Number(sessionStorage.getItem('jd.sysflow') || 0);
   async function systemsPage() { const _h = location.hash;
+    if (D3.on() && !D3.skip) {
+      setCrumbs([['Arcade', '#/arcade'], ['Systems', '']]); setGlow(null); backdrop(''); await loadSystems();
+      const l = S.systems.filter((s) => s.games).sort((a, b) => a.year - b.year);
+      if (l.length) {
+        if (location.hash !== _h) return;
+        const items = l.map((s) => ({ name: s.name, href: `#/system/${s.id}`, img: `/api/arcade/systems/${s.id}/photo`, color: s.color, sub: `${plural(s.games, 'game')} · ${s.maker} ${s.year}` }));
+        view.innerHTML = D3.html(items, 'consoles');
+        const k = Math.max(0, l.findIndex((s) => s.id === sessionStorage.getItem('jd.3dsys')));
+        $$('.st-dock a')[k]?.focus({ preventScroll: true });
+        return void D3.start(items, { kind: 'consoles', start: k, onPick: (n) => { sessionStorage.setItem('jd.3dsys', l[n].id); S.sysFront = l[n].id; } });
+      }
+    }
+    D3.skip = false;
     if (compact()) return storeCompact();
     setCrumbs([['Arcade', '#/arcade'], ['Systems', '']]); setGlow(null);
     await loadSystems();
@@ -971,6 +1018,9 @@ let JD_THEMES = [];
       <div class="panel" style="column-span:all"><h3>Theme</h3><div class="tip">Changes the whole app. Pick one for this screen${isAdmin() ? ', or make it everyone’s default' : ''}.</div>
         <div class="themes">${JD_THEMES.map(([k, n, d, c]) => `<button class="theme nav${(localStorage.getItem('jd.theme') || info.settings.theme) === k ? ' on' : ''}" data-theme-set="${k}"><div class="sw" style="background:linear-gradient(135deg, ${c[0]}, ${c[0]} 55%, ${c[1]})">${c.map((x) => `<i style="background:${x}"></i>`).join('')}</div><b>${n}</b><span>${d}</span></button>`).join('')}</div>
         ${isAdmin() ? `<label class="switch" style="margin-top:12px"><input type="checkbox" class="nav" id="themeAll">Also make it the default for everyone</label>` : ''}</div>
+      <div class="panel"><h3>3D look</h3><div class="tip">Home becomes a wall of glowing screens, and your consoles stand on lit pedestals. For this screen only.</div>
+        <div class="seg" id="d3Seg" style="margin-top:10px">${[['off', 'Off'], ['on', 'On'], ['lite', 'On, lighter']].map(([k, n]) => `<button class="nav${(D3.on() ? D3.pref() : 'off') === k ? ' on' : ''}" data-d3="${k}">${n}</button>`).join('')}</div>
+        <div class="tip" style="margin-top:8px">${D3.pref() === 'slow' ? '<b>JD turned it off because this device couldn’t keep up.</b> ' : ''}TV boxes and phones always use the lighter version. If it’s still too slow, JD goes back to the normal look by itself.</div></div>
       <div class="panel"><h3>Navigation</h3><div class="tip">How you move around JD on this screen.</div>
         <div class="seg" id="navSeg" style="margin-top:10px">${[['spine', 'Side spine'], ['classic', 'Classic big menu']].map(([k, n]) => `<button class="nav${(localStorage.getItem('jd.nav') || 'spine') === k ? ' on' : ''}" data-navm="${k}">${n}</button>`).join('')}</div>
         <div class="tip" style="margin-top:8px">Side spine: a slim icon strip on the left that opens into each section’s genres, folders and systems — press Left on a remote, or hover. Classic: the big word menu on Home with tabs at the top of Media.</div></div>
@@ -985,6 +1035,7 @@ let JD_THEMES = [];
       <div class="panel"><h3>Internet</h3><label class="switch"><input type="checkbox" class="nav" id="netSw" ${info.settings.allowInternet ? 'checked' : ''}>Download cover art and game info automatically</label>
         <div class="tip" style="margin-top:8px">Games always play without internet. This only lets the hub look up art and details for new games.</div></div>` : ''}
       <div class="panel"><h3>About</h3><div class="tip"><b>${esc(info.name)}</b> ${esc(info.version)} · build ${esc(info.build)}<br>Free and open source (GPL-3.0). Emulation by EmulatorJS and libretro cores; art and game info from the libretro database.</div></div></div>`;
+    $$('[data-d3]').forEach((b) => b.onclick = () => { localStorage.setItem('jd.3d', b.dataset.d3); $$('[data-d3]').forEach((x) => x.classList.toggle('on', x === b)); toast(b.dataset.d3 === 'off' ? '3D look off' : '3D look on. Go to Home to see it'); });
     $$('[data-theme-set]').forEach((b) => b.onclick = async () => {
       const t = b.dataset.themeSet;
       if ($('#themeAll')?.checked) { await api('/api/core/settings', { method: 'PUT', body: JSON.stringify({ theme: t }) }); localStorage.removeItem('jd.theme'); }
@@ -1374,6 +1425,7 @@ let JD_THEMES = [];
     document.body.dataset.page = h.split('/')[1] || 'home';
     $('#addBtn').hidden = !/^#\/(arcade|system|systems|categories|cat|list|players|game|settings\/games)?(\/|$)/.test(h.replace(/^#?\/?$/, '#/'));
     window.JDMedia && window.JDMedia.leave && window.JDMedia.leave();
+    D3.leave();
     try {
       if ((m = h.match(/^#\/game\/(\d+)/))) return await gamePage(m[1]);
       if ((m = h.match(/^#\/system\/(\w+)/))) return await systemPage(m[1]);

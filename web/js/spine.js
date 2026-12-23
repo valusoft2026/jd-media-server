@@ -157,6 +157,7 @@
   }
   window.JDSpine = {
     apply, mode, refresh: async () => { built = false; await apply(); },
+    async sections() { if (!sections.length) await load(); return sections.map((s) => ({ ...s, svg: P[s.icon] || P.other })); },
     set(m) { localStorage.setItem('jd.nav', m); built = false; apply(); },
     onRoute() {
       if (isTV()) tvPicked(); else if ($('#spine.wide')) fold();
