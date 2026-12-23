@@ -132,17 +132,27 @@
   async function foldersPage(dir = '') {
     const [t, im] = await Promise.all([api(`/api/photos/tree?dir=${encodeURIComponent(dir)}`), immich()]);
     const href = (d) => `#/photos/folders/${encodeURIComponent(d)}`;
-    const crumbs = `<div class="listhead"><h1><a class="nav" href="#/photos/folders">Folders</a>${t.path.map((c) => ` <span class="tip">›</span> <a class="nav" href="${href(c.dir)}">${esc(c.name)}</a>`).join('')}</h1></div>`;
+    const can3 = JD3D.videos() && t.folders.length > 0;
+    const crumbs = `<div class="listhead"><h1><a class="nav" href="#/photos/folders">Folders</a>${t.path.map((c) => ` <span class="tip">›</span> <a class="nav" href="${href(c.dir)}">${esc(c.name)}</a>`).join('')}</h1>${can3 ? '<button class="chip nav" id="v3on">✨ 3D</button>' : ''}</div>`, wire3 = () => { if ($('#v3on')) $('#v3on').onclick = () => { localStorage.setItem('jd.pf3d', '1'); foldersPage(dir); }; };
     const grid = t.folders.length ? `<div class="agrid">${t.folders.map((x) => `<a class="acard nav" href="${href(x.dir)}"><div class="aimg"><img loading="lazy" src="${thumb(x.cover)}" alt=""></div><b>📁 ${esc(x.name)}</b><span>${x.count.toLocaleString()} photos</span></a>`).join('')}</div>` : '';
     const title = t.path.length ? t.path[t.path.length - 1].name : 'Folders';
+    if (JD3D.videos() && t.folders.length && localStorage.getItem('jd.pf3d') !== '0') {
+      setCrumbs([['Photos', '#/photos'], ['Folders', t.path.length ? '#/photos/folders' : ''], ...t.path.map((c) => [c.name, href(c.dir)])]); backdrop('');
+      const here = t.here ? [{ type: 'folder', id: 'here', name: 'Photos in this folder', note: `${t.here.count.toLocaleString()} photos`, href: `#/photos/folder/${t.here.source}/${encodeURIComponent(t.here.folder)}`, pics: (t.here.covers || []).map(thumb), color: '#f59e0b' }] : [];
+      const p = M.stage3({ items: [...here, ...t.folders.map((x) => M.folder3(x, href(x.dir), `${x.count.toLocaleString()} photos`, (x.covers || [x.cover]).map(thumb)))], crumbs: `<a class="nav" href="#/photos">Photos</a><span>›</span><a class="nav" href="#/photos/folders">Folders</a>${t.path.map((c) => `<span>›</span><a class="nav" href="${href(c.dir)}">${esc(c.name)}</a>`).join('')}`, tools: '<button class="nav chip" id="v3off">▦ Grid</button>', key: location.hash });
+      $('#v3off').onclick = () => { localStorage.setItem('jd.pf3d', '0'); foldersPage(dir); };
+      return void await p;
+    }
+    JD3D.skip = false;
     if (t.here) {
       await timeline({ qs: { source: t.here.source, folder: t.here.folder }, tab: 'folders', title, memories: false, head: crumbs + grid + (grid ? `<h3 class="mgroup">${t.here.count.toLocaleString()} photos in this folder</h3>` : '') });
-      setCrumbs([['Photos', '#/photos'], ['Folders', '#/photos/folders'], ...t.path.map((c) => [c.name, href(c.dir)])]);
+      setCrumbs([['Photos', '#/photos'], ['Folders', '#/photos/folders'], ...t.path.map((c) => [c.name, href(c.dir)])]); wire3();
       return;
     }
     setCrumbs([['Photos', '#/photos'], ['Folders', t.path.length ? '#/photos/folders' : ''], ...t.path.map((c) => [c.name, href(c.dir)])]); backdrop('');
     view.innerHTML = `${tabs('folders', im)}${crumbs}${grid || '<div class="empty-state"><p>No photos here</p></div>'}`;
     wireTop();
+    wire3();
   }
 
   // ---------- viewer ----------

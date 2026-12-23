@@ -463,3 +463,14 @@ button.li { border: 0; color: inherit; font: inherit; text-align: left; width: 1
 html.tv .stage3d { height: 74vh; min-height: 0; border-radius: 18px; } html.tv .stage3d.consoles { height: 82vh; }
 @media (max-width: 760px) { .stage3d { height: 56vh; min-height: 340px; border-radius: 18px; } }
 .stage3d.screens .st-info h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .stage3d.screens .st-info { bottom: 68px; } .stage3d.screens .st-info small { font-size: 16px; font-weight: 600; }
+.stage3d.media { height: min(80vh, 860px); } html.tv .stage3d.media { height: 84vh; }
+.stage3d.media .st-info h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .stage3d.media .st-info { bottom: 66px; } .stage3d.media.jumps .st-info { bottom: 112px; } .stage3d.media .st-info small { font-size: 15px; font-weight: 600; }
+.stage3d.media .st-dock a { max-width: 230px; overflow: hidden; text-overflow: ellipsis; }
+.st-top { position: absolute; z-index: 2; left: 0; right: 0; top: 0; display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 16px 22px; } .st-tools { display: flex; gap: 10px; align-items: center; flex: 0 0 auto; }
+.st-crumbs { display: flex; gap: 8px; align-items: center; min-width: 0; overflow: hidden; white-space: nowrap; font-size: 20px; font-weight: 700; color: rgba(255,255,255,.6); } .st-crumbs a { color: rgba(255,255,255,.72); text-decoration: none; padding: 3px 8px; border-radius: 9px; } .st-crumbs a:last-child { color: #fff; }
+.st-tools .chip, .st-tools .seg { background: rgba(255,255,255,.12); color: #fff; border-color: transparent; } .st-tools .seg button { color: #fff; } .st-tools .seg button.on { background: rgba(255,255,255,.9); color: #0a0d16; }
+.st-top :is(a, button):focus-visible, .st-jump button:focus-visible { background: #fff !important; color: #0a0d16 !important; outline: none; box-shadow: 0 0 0 3px var(--c); }
+.st-jump { position: absolute; z-index: 2; left: 0; right: 0; bottom: 66px; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 5px 28px; } .st-jump::-webkit-scrollbar { display: none; }
+.st-jump button { flex: 0 0 auto; border: 0; background: none; color: rgba(255,255,255,.66); font: 600 13px/1 inherit; font-family: inherit; padding: 8px 11px; border-radius: 99px; cursor: pointer; } .st-jump button:first-child { margin-left: auto; } .st-jump button:last-child { margin-right: auto; } .st-jump button.on { color: #fff; background: rgba(255,255,255,.18); }
+.stage3d.fly :is(.st-top, .st-jump) { opacity: 0; }
+@media (max-width: 760px) { .st-top { flex-wrap: wrap; padding: 12px; gap: 8px; } .st-crumbs { font-size: 16px; } .stage3d.media { height: 66vh; } }

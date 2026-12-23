@@ -127,16 +127,19 @@ let JD_THEMES = [];
     live: null,
     pref: () => { try { return localStorage.getItem('jd.3d') || 'off'; } catch { return 'off'; } },       // off | on | lite | slow (switched itself off)
     on: () => ['on', 'lite'].includes(D3.pref()),
-    lite: () => D3.pref() === 'lite' || /Android|iPhone|iPad|AFT[A-Z]|JDTV|Tizen|Web0S/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) <= 4,
+    // videos and folders have a switch of their own
+    vpref: () => { try { return localStorage.getItem('jd.3dv') || 'off'; } catch { return 'off'; } },
+    videos: () => ['on', 'lite'].includes(D3.vpref()) && !D3.skip,
+    lite: (v) => (v ? D3.vpref() : D3.pref()) === 'lite' || /Android|iPhone|iPad|AFT[A-Z]|JDTV|Tizen|Web0S/.test(navigator.userAgent) || (navigator.hardwareConcurrency || 8) <= 4,
     leave() { D3.live?.dispose(); D3.live = null; },
-    html: (items, cls = '') => `<section class="stage3d ${cls}" aria-label="3D view"><canvas aria-hidden="true"></canvas><div class="st-info"><small></small><h1></h1></div><nav class="st-dock">${items.map((x) => `<a class="nav" href="${x.href}">${esc(x.name)}</a>`).join('')}</nav></section>`,
+    html: (items, cls = '', top = '') => `<section class="stage3d ${cls}" aria-label="3D view">${top}<canvas aria-hidden="true"></canvas><div class="st-info"><small></small><h1></h1></div><nav class="st-dock">${items.map((x) => `<a class="nav" href="${x.href}">${esc(x.name)}</a>`).join('')}</nav></section>`,
     async start(items, opts) {
       const box = $('.stage3d'); if (!box) return;
-      const off = (why) => { D3.live = null; if (why !== 'lost') try { localStorage.setItem('jd.3d', 'slow'); } catch {} toast(why === 'lost' ? 'The 3D picture stopped, so this page shows the normal look' : '3D is too much for this device, so JD went back to the normal look. You can change it in Settings → General', 8000); D3.skip = why === 'lost'; route(); };
+      const off = (why) => { D3.live = null; if (why !== 'lost') try { localStorage.setItem(opts.kind === 'media' ? 'jd.3dv' : 'jd.3d', 'slow'); } catch {} toast(why === 'lost' ? 'The 3D picture stopped, so this page shows the normal look' : '3D is too much for this device, so JD went back to the normal look. You can change it in Settings → General', 8000); D3.skip = why === 'lost'; route(); };
       try {
         const m = await import('/js/stage3d.js?v=' + S.info.build); if (!box.isConnected) return;
         await Promise.race([document.fonts?.load('700 40px Sora'), new Promise((r) => setTimeout(r, 600))]).catch(() => {}); if (!box.isConnected) return;
-        D3.leave(); D3.live = m.stage(box, { items, lite: D3.lite(), onSlow: off, ...opts }); if (!D3.live) off();
+        D3.leave(); D3.live = m.stage(box, { items, lite: D3.lite(opts.kind === 'media'), onSlow: off, ...opts }); if (!D3.live) off();
       } catch (e) { console.warn('3D', e); if (box.isConnected) off(); }
     }
   };
@@ -1018,9 +1021,12 @@ let JD_THEMES = [];
       <div class="panel" style="column-span:all"><h3>Theme</h3><div class="tip">Changes the whole app. Pick one for this screen${isAdmin() ? ', or make it everyone’s default' : ''}.</div>
         <div class="themes">${JD_THEMES.map(([k, n, d, c]) => `<button class="theme nav${(localStorage.getItem('jd.theme') || info.settings.theme) === k ? ' on' : ''}" data-theme-set="${k}"><div class="sw" style="background:linear-gradient(135deg, ${c[0]}, ${c[0]} 55%, ${c[1]})">${c.map((x) => `<i style="background:${x}"></i>`).join('')}</div><b>${n}</b><span>${d}</span></button>`).join('')}</div>
         ${isAdmin() ? `<label class="switch" style="margin-top:12px"><input type="checkbox" class="nav" id="themeAll">Also make it the default for everyone</label>` : ''}</div>
-      <div class="panel"><h3>3D look</h3><div class="tip">Home becomes a wall of glowing screens, and your consoles stand on lit pedestals. For this screen only.</div>
+      <div class="panel"><h3>3D look</h3><div class="tip">Each screen has its own setting: turn it on for a computer and leave it off for a TV box.</div>
+        <div style="margin-top:12px"><b>Home and consoles</b><div class="tip">Home becomes a wall of glowing screens, and your consoles stand on lit pedestals.</div></div>
         <div class="seg" id="d3Seg" style="margin-top:10px">${[['off', 'Off'], ['on', 'On'], ['lite', 'On, lighter']].map(([k, n]) => `<button class="nav${(D3.on() ? D3.pref() : 'off') === k ? ' on' : ''}" data-d3="${k}">${n}</button>`).join('')}</div>
-        <div class="tip" style="margin-top:8px">${D3.pref() === 'slow' ? '<b>JD turned it off because this device couldn’t keep up.</b> ' : ''}TV boxes and phones always use the lighter version. If it’s still too slow, JD goes back to the normal look by itself.</div></div>
+        <div style="margin-top:14px"><b>Videos and folders</b><div class="tip">Folders open and fan out their pictures, and clips light up the room. Covers Home videos, video folders and photo folders.</div></div>
+        <div class="seg" id="d3vSeg" style="margin-top:10px">${[['off', 'Off'], ['on', 'On'], ['lite', 'On, lighter']].map(([k, n]) => `<button class="nav${(D3.videos() ? D3.vpref() : 'off') === k ? ' on' : ''}" data-d3v="${k}">${n}</button>`).join('')}</div>
+        <div class="tip" style="margin-top:10px">${D3.pref() === 'slow' || D3.vpref() === 'slow' ? '<b>JD turned it off because this device couldn’t keep up.</b> ' : ''}TV boxes and phones always use the lighter version. If it’s still too slow, JD goes back to the normal look by itself.</div></div>
       <div class="panel"><h3>Navigation</h3><div class="tip">How you move around JD on this screen.</div>
         <div class="seg" id="navSeg" style="margin-top:10px">${[['spine', 'Side spine'], ['classic', 'Classic big menu']].map(([k, n]) => `<button class="nav${(localStorage.getItem('jd.nav') || 'spine') === k ? ' on' : ''}" data-navm="${k}">${n}</button>`).join('')}</div>
         <div class="tip" style="margin-top:8px">Side spine: a slim icon strip on the left that opens into each section’s genres, folders and systems — press Left on a remote, or hover. Classic: the big word menu on Home with tabs at the top of Media.</div></div>
@@ -1035,6 +1041,7 @@ let JD_THEMES = [];
       <div class="panel"><h3>Internet</h3><label class="switch"><input type="checkbox" class="nav" id="netSw" ${info.settings.allowInternet ? 'checked' : ''}>Download cover art and game info automatically</label>
         <div class="tip" style="margin-top:8px">Games always play without internet. This only lets the hub look up art and details for new games.</div></div>` : ''}
       <div class="panel"><h3>About</h3><div class="tip"><b>${esc(info.name)}</b> ${esc(info.version)} · build ${esc(info.build)}<br>Free and open source (GPL-3.0). Emulation by EmulatorJS and libretro cores; art and game info from the libretro database.</div></div></div>`;
+    $$('[data-d3v]').forEach((b) => b.onclick = () => { localStorage.setItem('jd.3dv', b.dataset.d3v); $$('[data-d3v]').forEach((x) => x.classList.toggle('on', x === b)); toast(b.dataset.d3v === 'off' ? '3D videos off' : '3D videos on. Open Home videos to see it'); });
     $$('[data-d3]').forEach((b) => b.onclick = () => { localStorage.setItem('jd.3d', b.dataset.d3); $$('[data-d3]').forEach((x) => x.classList.toggle('on', x === b)); toast(b.dataset.d3 === 'off' ? '3D look off' : '3D look on. Go to Home to see it'); });
     $$('[data-theme-set]').forEach((b) => b.onclick = async () => {
       const t = b.dataset.themeSet;

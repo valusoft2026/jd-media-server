@@ -1,5 +1,6 @@
 // JD Media Server — the optional 3D look (Settings → General → 3D look, off by default, per screen).
-// One stage for two jobs: the Home screen (a wall of glowing screens, one per section) and the consoles (each on a lit pedestal).
+// One stage for three jobs: the Home screen (a wall of glowing screens, one per section), the consoles (each on a lit pedestal),
+// and videos: real folders that open and fan out their pictures, and clips that light the room in their own colors.
 // The names under the stage are ordinary links, so the remote, keyboard, controller and screen readers work as everywhere else;
 // the 3D picture only follows whichever one is highlighted. Loaded only when it's switched on. Nothing comes from the internet.
 import * as T from '/vendor/three.min.js';
@@ -56,11 +57,69 @@ async function consolePic(it, W) {
   return c;
 }
 
+// ---- a clip: its picture, name, date and length; also returns the picture's own color, which lights the room ----
+function moodOf(img) {
+  const c = document.createElement('canvas'); c.width = 16; c.height = 9; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, 16, 9);
+  const p = x.getImageData(0, 0, 16, 9).data; let r = 0, g = 0, b = 0, w = 0;
+  for (let i = 0; i < p.length; i += 4) { const m = Math.max(p[i], p[i + 1], p[i + 2]), k = (m - Math.min(p[i], p[i + 1], p[i + 2])) / 255 + 0.04; r += p[i] * k; g += p[i + 1] * k; b += p[i + 2] * k; w += k; }
+  r /= w; g /= w; b /= w; const m = Math.max(r, g, b, 1), f = 215 / m, avg = (r + g + b) / 3, sat = (v) => Math.round(Math.max(20, Math.min(255, (avg + (v - avg) * 1.7) * f)));
+  return `rgb(${sat(r)}, ${sat(g)}, ${sat(b)})`;
+}
+function lines(x, text, w, max) {
+  const out = []; let l = '';
+  for (const word of String(text).split(/(?<=[\s_-])/)) { if (x.measureText(l + word).width <= w || !l) l += word; else { out.push(l.trim()); l = word; } }
+  out.push(l.trim());
+  const cut = out.slice(0, max); for (let i = 0; i < cut.length; i++) { let t = cut[i], more = i === max - 1 && out.length > max; if (x.measureText(t + (more ? '…' : '')).width > w) more = true; while (more && t && x.measureText(t + '…').width > w) t = t.slice(0, -1); cut[i] = more ? t + '…' : t; }
+  return cut;
+}
+async function clipPic(it, W) {
+  const H = Math.round(W * 9 / 16), c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'), img = await picture(it.img), s = W / 1024;
+  if (img) try { it.color = moodOf(img); } catch {}
+  x.save(); rr(x, 4 * s, 4 * s, W - 8 * s, H - 8 * s, 30 * s); x.clip();
+  const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, it.color); g.addColorStop(1, '#0a0d18'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  if (img) { const k = Math.max(W / img.width, H / img.height), w = img.width * k, h = img.height * k; x.drawImage(img, (W - w) / 2, (H - h) / 2.4, w, h); }
+  const d = x.createLinearGradient(0, H * 0.45, 0, H); d.addColorStop(0, 'rgba(4,6,14,0)'); d.addColorStop(1, 'rgba(4,6,14,.88)'); x.fillStyle = d; x.fillRect(0, 0, W, H);
+  x.textBaseline = 'alphabetic'; x.fillStyle = '#fff'; x.font = `700 ${50 * s}px Sora, Inter, system-ui, sans-serif`;
+  const l = lines(x, it.name, W - 330 * s, 2), y0 = H - (it.note ? 84 : 46) * s - (l.length - 1) * 58 * s; l.forEach((t, i) => x.fillText(t, 46 * s, y0 + i * 58 * s));
+  if (it.note) { x.font = `500 ${30 * s}px Inter, system-ui, sans-serif`; x.fillStyle = 'rgba(255,255,255,.8)'; x.fillText(it.note, 46 * s, H - 38 * s); }
+  if (it.time) { x.font = `600 ${32 * s}px Inter, system-ui, sans-serif`; const w = x.measureText(it.time).width + 34 * s; x.fillStyle = 'rgba(0,0,0,.62)'; rr(x, W - w - 40 * s, H - 84 * s, w, 52 * s, 14 * s); x.fill(); x.fillStyle = '#fff'; x.fillText(it.time, W - w - 23 * s, H - 47 * s); }
+  if (it.seen) { x.fillStyle = '#22c55e'; x.beginPath(); x.arc(W - 66 * s, 66 * s, 28 * s, 0, 7); x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 6 * s; x.beginPath(); x.moveTo(W - 79 * s, 66 * s); x.lineTo(W - 69 * s, 76 * s); x.lineTo(W - 53 * s, 56 * s); x.stroke(); }
+  if (it.progress > 0.01) { x.fillStyle = 'rgba(255,255,255,.28)'; x.fillRect(0, H - 14 * s, W, 14 * s); x.fillStyle = '#ef4444'; x.fillRect(0, H - 14 * s, W * Math.min(1, it.progress), 14 * s); }
+  x.restore(); x.lineWidth = 5 * s; x.strokeStyle = 'rgba(255,255,255,.34)'; rr(x, 5 * s, 5 * s, W - 10 * s, H - 10 * s, 29 * s); x.stroke();
+  return c;
+}
+// ---- a folder: the back with its tab, the pictures inside, and the front with the name on it ----
+const FW = 3.2, FH = 2.05, FF = 1.42;            // folder width, back height, front height
+const shade = (color, k) => { const c = new T.Color(color); c.multiplyScalar(k); return '#' + c.getHexString(); };
+function folderBack(it, W) {
+  const H = Math.round(W * FH / FW), c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), r = W * 0.035, t = H * 0.13;
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, shade(it.color, 0.62)); g.addColorStop(1, shade(it.color, 0.2)); x.fillStyle = g;
+  rr(x, 2, 2, W * 0.4, t * 2.4, r); x.fill(); rr(x, 2, t, W - 4, H - t - 2, r); x.fill(); return c;
+}
+function folderFront(it, W) {
+  const H = Math.round(W * FF / FW), c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), s = W / 1024;
+  const g = x.createLinearGradient(0, 0, W * 0.3, H); g.addColorStop(0, shade(it.color, 1.05)); g.addColorStop(1, shade(it.color, 0.42)); x.fillStyle = g; rr(x, 3 * s, 3 * s, W - 6 * s, H - 6 * s, 40 * s); x.fill();
+  const h = x.createLinearGradient(0, 0, 0, H * 0.5); h.addColorStop(0, 'rgba(255,255,255,.34)'); h.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = h; rr(x, 3 * s, 3 * s, W - 6 * s, H - 6 * s, 40 * s); x.fill();
+  x.lineWidth = 4 * s; x.strokeStyle = 'rgba(255,255,255,.5)'; x.stroke();
+  x.fillStyle = '#fff'; x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = 16 * s; x.textBaseline = 'alphabetic'; x.font = `700 ${76 * s}px Sora, Inter, system-ui, sans-serif`;
+  const l = lines(x, it.name, W - 110 * s, 2), y0 = H - 104 * s - (l.length - 1) * 82 * s; l.forEach((t, i) => x.fillText(t, 54 * s, y0 + i * 82 * s));
+  x.font = `500 ${38 * s}px Inter, system-ui, sans-serif`; x.fillText(it.note || '', 54 * s, H - 46 * s);
+  return c;
+}
+async function snapPic(src, W) {
+  const img = await picture(src); if (!img) return null;
+  const H = Math.round(W * 0.66), c = document.createElement('canvas'), b = W * 0.03; c.width = W; c.height = H; const x = c.getContext('2d');
+  x.fillStyle = '#f7f5ef'; rr(x, 1, 1, W - 2, H - 2, W * 0.025); x.fill(); x.beginPath(); x.rect(b, b, W - 2 * b, H - 2 * b); x.clip();
+  const k = Math.max((W - 2 * b) / img.width, (H - 2 * b) / img.height); x.drawImage(img, (W - img.width * k) / 2, (H - img.height * k) / 2.4, img.width * k, img.height * k); return c;
+}
+
 // The mirror picture on the floor, fading out as it goes down
 const mirrorMat = (map) => new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { map: { value: map }, k: { value: 0 } }, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'uniform sampler2D map; uniform float k; varying vec2 v; void main(){ vec4 c=texture2D(map,v); gl_FragColor=vec4(c.rgb,c.a*k*pow(1.-v.y,1.6)); #include <colorspace_fragment>\n }'.replace('#include', '\n#include'), side: T.DoubleSide });
 
 /**
- * box: the .stage3d element · items: [{name, sub, href, img, icon, color}] · kind: 'screens' | 'consoles'
+ * box: the .stage3d element · items: [{name, sub, href, img, icon, color}] · kind: 'screens' | 'consoles' | 'media'
+ * media items: type 'folder' {pics: [src]} or 'clip' {note, time, progress, seen}; run() instead of href plays it here
  * lite: for TV boxes and phones · onSlow(): this device can't keep up · onPick(i): something else was highlighted
  */
 export function stage(box, { items, kind = 'screens', start = 0, lite = false, onSlow, onPick }) {
@@ -71,13 +130,28 @@ export function stage(box, { items, kind = 'screens', start = 0, lite = false, o
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(42, 1.8, 0.1, 80), wall = new T.Group(); scene.add(wall);
   const cons = kind === 'consoles', W = lite ? 640 : 1024, PW = cons ? 3.3 : 3.75, PH = cons ? PW * 2 / 3 : PW * 9 / 16, PY = cons ? PH / 2 + 0.33 : PH / 2 + 0.1;
   let byPointer = 0, cur = start, at = start, want = start, hover = 0, tiltX = 0, tiltY = 0, mx = 0, my = 0, dead = false, raf = 0, seen = true, fly = null, dist = 7.4;
+  const media = kind === 'media', flap = media ? new T.PlaneGeometry(FW, FF).translate(0, FF / 2, 0) : null, backGeo = media ? new T.PlaneGeometry(FW, FH).translate(0, FH / 2, 0) : null, snapGeo = media ? new T.PlaneGeometry(1.95, 1.29) : null;
   const geo = new T.PlaneGeometry(PW, PH), glowGeo = new T.PlaneGeometry(1, 1), nodes = [];
   const pedestal = cons ? new T.CylinderGeometry(1.62, 1.78, 0.3, lite ? 32 : 64) : null, ring = cons ? new T.CylinderGeometry(1.65, 1.65, 0.035, lite ? 32 : 64, 1, true) : null;
 
+  const texture = (c) => { const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = lite ? 1 : 8; if (lite) { t.generateMipmaps = false; t.minFilter = T.LinearFilter; } return t; };
+  function makeFolder(i, n) {
+    const it = items[i], g = n.g, mesh = (geom, z) => { const m = new T.Mesh(geom, new T.MeshBasicMaterial({ transparent: true, opacity: 0, alphaTest: 0.04, side: T.DoubleSide })); m.position.z = z; m.userData.i = i; g.add(m); return m; };
+    const put = (m, c) => { m.material.map = texture(c); m.material.needsUpdate = true; n.maps.push(m.material.map); };
+    n.maps = []; n.folder = true; n.back = mesh(backGeo, -0.1); n.face = mesh(flap, 0.12); n.face.position.y = n.back.position.y = 0.06; n.mat = n.face.material; n.snaps = [];
+    put(n.back, folderBack(it, lite ? 384 : 768)); put(n.face, folderFront(it, lite ? 768 : 1024)); n.born = performance.now();
+    if (!lite) { n.mir = new T.Mesh(flap, mirrorMat(n.mat.map)); n.mir.scale.y = -1; n.mir.position.set(0, -0.06, 0.12); g.add(n.mir); }
+    (it.pics || []).slice(0, 3).forEach((src, k, l) => snapPic(src, lite ? 256 : 640).then((c) => {
+      if (!c || dead || nodes[i] !== n) return;
+      const m = mesh(snapGeo, 0.06 - k * 0.045); put(m, c); m.userData.k = k - (l.length - 1) / 2; m.userData.born = performance.now(); n.snaps.push(m); n.born2 = m.userData.born; kick();
+    }));
+    return n;
+  }
   function make(i) {
     const it = items[i], g = new T.Group(), color = new T.Color(it.color || '#5b8cff'), n = { g, color, tex: null };
     n.glow = new T.Mesh(glowGeo, new T.MeshBasicMaterial({ map: glowTex(), color, transparent: true, blending: T.AdditiveBlending, depthWrite: false }));
     n.glow.position.set(0, PY, -0.25); n.glow.scale.set(PW * 1.9, PH * 2.1, 1); g.add(n.glow);
+    if (it.type === 'folder') { wall.add(g); nodes[i] = n; return makeFolder(i, n); }
     n.mat = new T.MeshBasicMaterial({ transparent: true, opacity: 0, alphaTest: 0.04, side: T.DoubleSide }); n.face = new T.Mesh(geo, n.mat); n.face.position.y = PY; n.face.userData.i = i; g.add(n.face);
     if (cons) {
       n.base = new T.MeshBasicMaterial({ color: '#141926' }); const p = new T.Mesh(pedestal, n.base); p.position.y = 0.15; g.add(p);
@@ -85,9 +159,9 @@ export function stage(box, { items, kind = 'screens', start = 0, lite = false, o
       n.pool = new T.Mesh(glowGeo, new T.MeshBasicMaterial({ map: glowTex(), color, transparent: true, blending: T.AdditiveBlending, depthWrite: false })); n.pool.rotation.x = -Math.PI / 2; n.pool.position.y = 0.02; n.pool.scale.set(5.4, 5.4, 1); g.add(n.pool);
     }
     wall.add(g); nodes[i] = n;
-    (cons ? consolePic : screenPic)(it, W).then((c) => {
+    (cons ? consolePic : it.type === 'clip' ? clipPic : screenPic)(it, W).then((c) => {
       if (dead || nodes[i] !== n) return;
-      const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = lite ? 1 : 8; if (lite) { t.generateMipmaps = false; t.minFilter = T.LinearFilter; }
+      const t = texture(c); if (it.type === 'clip') { n.color.set(it.color); n.glow.material.color.set(it.color); if (i === cur) box.style.setProperty('--c', it.color); }
       n.tex = t; n.mat.map = t; n.mat.needsUpdate = true; n.born = performance.now();
       if (!lite) { n.mir = new T.Mesh(geo, mirrorMat(t)); n.mir.scale.y = -1; n.mir.position.y = -PY; g.add(n.mir); }
       kick();
@@ -95,7 +169,7 @@ export function stage(box, { items, kind = 'screens', start = 0, lite = false, o
     return n;
   }
   function drop(i) {
-    const n = nodes[i]; if (!n) return; nodes[i] = null; wall.remove(n.g); n.tex?.dispose();
+    const n = nodes[i]; if (!n) return; nodes[i] = null; wall.remove(n.g); n.tex?.dispose(); n.maps?.forEach((m) => m.dispose());
     n.g.traverse((o) => { if (o.material) o.material.dispose(); });
   }
 
@@ -131,24 +205,33 @@ export function stage(box, { items, kind = 'screens', start = 0, lite = false, o
       n.mat.opacity = on; n.mat.color.setScalar(0.4 + 0.6 * near);
       n.glow.material.opacity = (cons ? 0.26 : 0.3) * k + 0.14 * near;
       if (n.mir) n.mir.material.uniforms.k.value = 0.5 * k * on;
+      const rise = 1 - Math.min(1, (now - began - Math.abs(i - start) * 60) / 420), up = rise > 0 ? rise * rise * rise : 0; n.g.position.y = calm() ? 0 : -up * 1.1;       // everything comes up out of the floor
+      if (n.folder) {
+        // the one in front opens: its front leans forward and the pictures come up and fan out
+        const o = near * near * (3 - 2 * near); n.face.rotation.x = 0.06 + o * 0.52; n.back.material.opacity = on; n.back.material.color.setScalar(0.4 + 0.6 * near);
+        if (n.mir) n.mir.rotation.x = -n.face.rotation.x;
+        for (const m of n.snaps) { const q = m.userData.k; m.position.x = q * (0.22 + 0.62 * o); m.position.y = 1.12 + o * (0.62 - Math.abs(q) * 0.1) + (calm() ? 0 : Math.sin(now / 1300 + q * 2) * 0.018 * o); m.rotation.z = -q * (0.05 + 0.13 * o); m.material.opacity = Math.min(1, (now - m.userData.born) / 260); m.material.color.setScalar(0.35 + 0.65 * near); }
+      }
       if (cons) { n.pool.material.opacity = 0.55 * near; n.rim.color.copy(n.color).multiplyScalar(0.25 + 1.1 * near); n.base.color.copy(n.color).multiplyScalar(0.012 + 0.03 * near); n.face.rotation.y = calm() ? 0 : Math.sin(now / 1500) * 0.16 * near; if (n.mir) n.mir.rotation.y = n.face.rotation.y; n.face.position.y = PY + 0.02 * near; }
     }
     tint.lerp(new T.Color(items[cur].color || '#5b8cff'), 0.12); pool.material.color.copy(tint);
   }
 
   // ---- drawing: only while something moves on a TV box; gently all the time on a computer ----
+  const began = performance.now();
   let last = 0, drawn = 0, slow = 0, moved = 0, level = 0;
   function frame(now) {
     raf = 0; if (dead) return;
     if (!canvas.isConnected) return api.dispose();
     if (document.hidden || !seen) return;
-    const moving = Math.abs(want - at) > 0.002 || !!fly || nodes.some((n) => n?.born && now - n.born < 300) || now < hover;
+    if (document.body.classList.contains('playing')) { setTimeout(kick, 400); return; }       // a video is on top: leave the machine to it
+    const moving = Math.abs(want - at) > 0.002 || !!fly || nodes.some((n) => n && (now - n.born < 300 || now - n.born2 < 300)) || now - began < 900 || now < hover;
     if (!moving && !lite && now - drawn < 32) { raf = requestAnimationFrame(frame); return; }       // idle: half speed is plenty
     const dt = Math.min(100, now - last || 16); last = now; drawn = now;
     at += (want - at) * (1 - Math.exp(-dt / 105)); if (Math.abs(want - at) < 0.002) at = want;
     tiltX += (mx - tiltX) * 0.07; tiltY += (my - tiltY) * 0.07;
     place(now);
-    let z = dist + 1.3, y = cons ? 1.75 : 1.45, look = cons ? 0.82 : 0.66;
+    let z = dist + (media ? 1.75 : 1.3), y = cons ? 1.75 : media ? 1.6 : 1.45, look = cons ? 0.82 : media ? 0.78 : 0.66;
     if (fly) { const t = Math.min(1, (now - fly.t) / fly.ms), e = ease(t); z = z + (PH / 2 / Math.tan(cam.fov * Math.PI / 360) * 0.86 + 0.35 - z) * e; y += (PY - y) * e; look += (PY - look) * e; if (t >= 1) { const go = fly.go; fly = null; gl.render(scene, cam); return go(); } }
     cam.position.set(tiltX * 0.55, y - tiltY * 0.22, z); cam.lookAt(tiltX * 0.15, look, 0);
     if (dust) { dust.rotation.y = now / 60000; dust.position.y = Math.sin(now / 5000) * 0.15; }
@@ -170,13 +253,13 @@ export function stage(box, { items, kind = 'screens', start = 0, lite = false, o
 
   function select(i, quiet) {
     if (i < 0 || i >= items.length) return; cur = want = i;
-    links.forEach((l, k) => l.classList.toggle('on', k === i));
-    title.textContent = items[i].name; sub.textContent = items[i].sub || ''; box.style.setProperty('--c', items[i].color || '#5b8cff');
+    dock.querySelector('.on')?.classList.remove('on'); links[i].classList.add('on');
+    title.textContent = items[i].name; sub.textContent = (items[i].sub || '') + (media ? `${items[i].sub ? ' · ' : ''}${i + 1} of ${items.length}` : ''); box.style.setProperty('--c', items[i].color || '#5b8cff');
     const l = links[i], x = l.offsetLeft + l.offsetWidth / 2 - dock.clientWidth / 2; dock.scrollTo({ left: x, behavior: quiet || lite ? 'auto' : 'smooth' });
     if (!quiet) onPick?.(i); kick();
   }
   function go(i) {
-    if (fly) return; const leave = () => { location.href = items[i].href; };
+    if (fly) return; const it = items[i], leave = () => { if (!it.run) { location.href = it.href; return; } it.run(); setTimeout(() => { box.classList.remove('fly'); kick(); }, 700); };
     if (calm() || !gl) return leave();
     at = want = i; box.classList.add('fly'); fly = { t: performance.now(), ms: lite ? 300 : 460, go: leave }; kick();
     setTimeout(() => { if (fly) { fly = null; leave(); } }, 1200);        // never get stuck in the animation
@@ -185,8 +268,14 @@ export function stage(box, { items, kind = 'screens', start = 0, lite = false, o
 
   // (coming back up from the rows below lands on the one that's showing, not on whichever name is nearest: see links' focus)
   dock.addEventListener('pointerdown', () => { byPointer = performance.now(); }, true);
+  // Left and Right walk along the stage itself: quick even with a thousand clips. Left on the first one still opens the menu.
+  const onDir = (e) => {
+    const a = document.activeElement, d = e.detail === 'left' ? -1 : e.detail === 'right' ? 1 : 0;
+    if (!d || dead || !dock.contains(a)) return; const t = cur + d; if (t < 0) return; e.preventDefault(); if (t < items.length) links[t].focus({ preventScroll: true });
+  };
+  document.addEventListener('nav:dir', onDir);
   // mouse and touch on the picture itself
-  const ray = new T.Raycaster(), hit = (e) => { const b = canvas.getBoundingClientRect(); ray.setFromCamera(new T.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), cam); const h = ray.intersectObjects(nodes.filter((n) => n?.g.visible).map((n) => n.face))[0]; return h ? h.object.userData.i : -1; };
+  const ray = new T.Raycaster(), hit = (e) => { const b = canvas.getBoundingClientRect(); ray.setFromCamera(new T.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), cam); const h = ray.intersectObjects(nodes.filter((n) => n?.g.visible).flatMap((n) => (n.folder ? [n.face, n.back, ...n.snaps] : [n.face])))[0]; return h ? h.object.userData.i : -1; };
   let down = null;
   canvas.addEventListener('pointermove', (e) => {
     if (down) { const d = Math.round((down.x - e.clientX) / 130); if (d !== down.d) { down.d = d; select(Math.max(0, Math.min(items.length - 1, down.i + d))); } }
@@ -202,7 +291,7 @@ export function stage(box, { items, kind = 'screens', start = 0, lite = false, o
   const api = {
     select, links, step(d) { links[Math.max(0, Math.min(items.length - 1, cur + d))].focus({ preventScroll: true }); },
     info: () => ({ cur, at, level, lite, calls: gl.info.render.calls, textures: gl.info.memory.textures, geometries: gl.info.memory.geometries, idle: !raf }),
-    dispose() { if (dead) return; dead = true; cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); removeEventListener('pointerup', up); document.removeEventListener('visibilitychange', vis); for (let i = 0; i < nodes.length; i++) drop(i); [geo, pedestal, ring, floor.geometry, floor.material, fade, pool.material, dust?.geometry, dust?.material].forEach((x) => x?.dispose()); gl.dispose(); gl.forceContextLoss(); }
+    dispose() { if (dead) return; dead = true; cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); removeEventListener('pointerup', up); document.removeEventListener('nav:dir', onDir); document.removeEventListener('visibilitychange', vis); for (let i = 0; i < nodes.length; i++) drop(i); [geo, flap, backGeo, snapGeo, pedestal, ring, floor.geometry, floor.material, fade, pool.material, dust?.geometry, dust?.material].forEach((x) => x?.dispose()); gl.dispose(); gl.forceContextLoss(); }
   };
   size(); select(start, true);
   return api;

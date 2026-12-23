@@ -228,11 +228,13 @@ r.get('/folders', (req, res) => {
   };
   const dir = String(req.query.dir || '');
   const one = sources.length === 1;
+  // a few pictures from across the folder, for the 3D folders
+  const peek = (l) => [...new Set([l[0], l[Math.floor(l.length / 2)], l[l.length - 1]])].filter(Boolean).map((i) => itemCard(i, req.user.id).thumb).filter(Boolean);
   // top level with several folders added: one folder card per added folder
   if (!dir && !one) {
     const folders = sources.map((src) => {
       const mine = items.filter((it) => it.source_id === src.id);
-      return { name: base(src.mode === 'cloud' ? `${src.remote}:${src.path || ''}` : src.path), dir: `${src.id}/`, count: mine.length, thumb: mine[0] ? itemCard(mine[0], req.user.id).thumb : null };
+      return { name: base(src.mode === 'cloud' ? `${src.remote}:${src.path || ''}` : src.path), dir: `${src.id}/`, count: mine.length, thumb: mine[0] ? itemCard(mine[0], req.user.id).thumb : null, thumbs: peek(mine) };
     }).filter((f) => f.count);
     return res.json({ path: [], folders, items: [] });
   }
@@ -250,8 +252,8 @@ r.get('/folders', (req, res) => {
     const k = rest.indexOf('/');
     if (k < 0) { here.push(it); continue; }
     const name = rest.slice(0, k);
-    const f = folders.get(name) || { name, dir: `${sid}/${pre}${name}`, count: 0, first: it };
-    f.count++; folders.set(name, f);
+    const f = folders.get(name) || { name, dir: `${sid}/${pre}${name}`, count: 0, first: it, all: [] };
+    f.count++; f.all.push(it); folders.set(name, f);
   }
   const crumbs = [];
   if (!one) crumbs.push({ name: base(src.mode === 'cloud' ? `${src.remote}:${src.path || ''}` : src.path), dir: `${sid}/` });
@@ -259,7 +261,7 @@ r.get('/folders', (req, res) => {
   for (const part of sub ? sub.split('/') : []) { acc = acc ? `${acc}/${part}` : part; crumbs.push({ name: part, dir: `${sid}/${acc}` }); }
   res.json({
     path: crumbs,
-    folders: [...folders.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((f) => ({ name: f.name, dir: f.dir, count: f.count, thumb: itemCard(f.first, req.user.id).thumb })),
+    folders: [...folders.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((f) => ({ name: f.name, dir: f.dir, count: f.count, thumb: itemCard(f.first, req.user.id).thumb, thumbs: peek(f.all) })),
     items: here.map((i) => itemCard(i, req.user.id))
   });
 });
@@ -429,12 +431,12 @@ P.get('/memories', (req, res) => {
 });
 // Folder browser, like Movies & TV: subfolders as tiles (with nested counts) and the photos directly in this folder
 P.get('/tree', (req, res) => {
-  const rows = db.prepare(`SELECT i.source_id sid, COALESCE(i.folder, '') folder, COUNT(*) n, MIN(i.id) cover, s.path root, s.mode, s.remote, s.path spath FROM media_items i JOIN media_sources s ON s.id = i.source_id WHERE i.kind = 'photo' AND i.dup_of IS NULL GROUP BY i.source_id, i.folder`).all();
+  const rows = db.prepare(`SELECT i.source_id sid, COALESCE(i.folder, '') folder, COUNT(*) n, MIN(i.id) cover, MAX(i.id) last, s.path root, s.mode, s.remote, s.path spath FROM media_items i JOIN media_sources s ON s.id = i.source_id WHERE i.kind = 'photo' AND i.dup_of IS NULL GROUP BY i.source_id, i.folder`).all();
   const name = (r) => String(r.mode === 'cloud' ? `${r.remote}:${r.spath || ''}` : r.root).replace(/\/+$/, '').split('/').pop() || r.root;
   const srcs = [...new Map(rows.map((r) => [r.sid, r])).values()];
   const dir = String(req.query.dir || '');
   if (!dir && srcs.length > 1) {
-    return res.json({ path: [], here: null, folders: srcs.map((r) => { const mine = rows.filter((x) => x.sid === r.sid); return { name: name(r), dir: `${r.sid}/`, count: mine.reduce((a, x) => a + x.n, 0), cover: Math.min(...mine.map((x) => x.cover)) }; }) });
+    return res.json({ path: [], here: null, folders: srcs.map((r) => { const mine = rows.filter((x) => x.sid === r.sid); return { name: name(r), dir: `${r.sid}/`, count: mine.reduce((a, x) => a + x.n, 0), cover: Math.min(...mine.map((x) => x.cover)), covers: [...new Set(mine.flatMap((x) => [x.cover, x.last]))].slice(0, 3) }; }) });
   }
   const [sidRaw, ...rest] = (dir || `${srcs[0]?.sid || 0}/`).split('/');
   const sid = Number(sidRaw), sub = rest.join('/').replace(/^\/+|\/+$/g, '');
@@ -444,11 +446,11 @@ P.get('/tree', (req, res) => {
   const kids = new Map();
   let here = null;
   for (const r of mine) {
-    if (r.folder === sub) { here = { source: sid, folder: sub, count: r.n }; continue; }
+    if (r.folder === sub) { here = { source: sid, folder: sub, count: r.n, covers: [...new Set([r.cover, r.last])] }; continue; }
     if (!r.folder.startsWith(pre) || (sub === '' && r.folder === '')) continue;
     const k = r.folder.slice(pre.length).split('/')[0];
-    const f = kids.get(k) || { name: k, dir: `${sid}/${pre}${k}`, count: 0, cover: r.cover };
-    f.count += r.n; f.cover = Math.min(f.cover, r.cover); kids.set(k, f);
+    const f = kids.get(k) || { name: k, dir: `${sid}/${pre}${k}`, count: 0, cover: r.cover, covers: [] };
+    f.count += r.n; f.cover = Math.min(f.cover, r.cover); for (const c of [r.cover, r.last]) if (f.covers.length < 3 && !f.covers.includes(c)) f.covers.push(c); kids.set(k, f);
   }
   const crumbs = srcs.length > 1 ? [{ name: name(mine[0]), dir: `${sid}/` }] : [];
   let acc = '';

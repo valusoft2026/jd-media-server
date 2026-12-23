@@ -137,6 +137,49 @@
     <p>${esc((x.overview || '').slice(0, 260))}</p><div class="actions"><button class="btn primary nav" data-hplay>▶ Play</button><a class="btn nav" href="#/movie/${x.id}">More info</a></div></div>`;
   const wireHero = (x) => { const b = $('[data-hplay]'); if (b) b.onclick = () => M.play(x.id); };
 
+  // ================= 3D FOLDERS AND CLIPS (optional; Settings → General → 3D look) =================
+  const FCOL = ['#3b82f6', '#f59e0b', '#10b981', '#ec4899', '#8b5cf6', '#06b6d4', '#ef4444', '#84cc16'];
+  const colorOf = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return FCOL[h % FCOL.length]; };
+  M.stage3 = function ({ items, crumbs, tools = '', jumps = [], below = '', key }) {
+    items.forEach((x, i) => { if (x.type === 'folder' && i && items[i - 1].color === x.color) x.color = FCOL[(FCOL.indexOf(x.color) + 3) % FCOL.length]; });      // neighbors never share a color
+    const top = `<div class="st-top"><div class="st-crumbs">${crumbs}</div><div class="st-tools">${tools}</div></div>${jumps.length > 1 ? `<div class="st-jump">${jumps.map((j) => `<button class="nav" data-j="${j.i}">${esc(j.t)}</button>`).join('')}</div>` : ''}`;
+    view.innerHTML = JD3D.html(items, 'media' + (jumps.length > 1 ? ' jumps' : ''), top) + below;
+    const mem = 'jd.3dpos:' + key, was = sessionStorage.getItem(mem), start = Math.max(0, items.findIndex((x) => x.id === was)), links = $$('.st-dock a');
+    const near = (i) => { let on = null; $$('.st-jump button').forEach((b) => { b.classList.remove('on'); if (Number(b.dataset.j) <= i) on = b; }); if (on) { on.classList.add('on'); const p = on.parentElement; p.scrollLeft = on.offsetLeft - p.clientWidth / 2 + on.offsetWidth / 2; } };
+    near(start); links[start]?.focus({ preventScroll: true });
+    $$('.st-jump button').forEach((b) => { b.onclick = () => { JD3D.live?.select(Number(b.dataset.j)); near(Number(b.dataset.j)); }; b.addEventListener('focus', () => b.click()); });
+    return JD3D.start(items, { kind: 'media', start, onPick: (i) => { sessionStorage.setItem(mem, items[i].id); near(i); } });
+  };
+  M.folder3 = (x, href, note, pics) => ({ type: 'folder', id: 'f:' + (x.dir ?? x.id), name: x.name, href, note, pics, color: colorOf(x.name) });
+  const day = (t) => new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  // names or dates to jump to when there are many
+  function jumpsFor(items, sort) {
+    if (items.length < 25) return [];
+    const out = []; let last = null;
+    const span = sort === 'date' ? new Set(items.filter((x) => x.taken).map((x) => new Date(x.taken).getFullYear())).size : 0;
+    items.forEach((x, i) => { const t = x.type === 'folder' ? 'Folders' : sort === 'date' ? (x.taken ? new Date(x.taken).toLocaleDateString(undefined, span > 1 ? { year: 'numeric' } : { month: 'short', year: 'numeric' }) : 'Undated') : sort === 'title' ? (/^[a-z]/i.test(x.name) ? x.name[0].toUpperCase() : '#') : null; if (t && t !== last) { out.push({ t, i }); last = t; } });
+    return out;
+  }
+  async function library3(lib, dir, sort, st, viewKey, again) {
+    // a year of a big flat folder looks like a folder: "…~y2019"
+    const m = dir.match(/^(.*)~y(\d{4})$/), real = m ? m[1] : dir, year = m ? Number(m[2]) : null, home = `#/videos/lib/${lib.id}/f/`;
+    const f = await api(`/api/media/folders?library=${lib.id}&sort=${sort}&dir=${encodeURIComponent(real)}`), yr = (x) => (x.taken ? new Date(x.taken).getFullYear() : 0);
+    let clips = f.items.filter((x) => !st.unwatched || !x.watched), folders = year === null ? f.folders : [];
+    let years = [];
+    if (year !== null) clips = clips.filter((x) => yr(x) === year);
+    else if (clips.length > 300) { const g = new Map(); for (const x of clips) { if (!g.has(yr(x))) g.set(yr(x), []); g.get(yr(x)).push(x); } if (g.size > 1) { years = [...g].sort((a, b) => b[0] - a[0]).map(([y, l]) => M.folder3({ name: y ? String(y) : 'Undated', dir: `${real}~y${String(y).padStart(4, '0')}` }, `${home}${encodeURIComponent(`${real}~y${String(y).padStart(4, '0')}`)}`, plural(l.length, 'video'), [l[0], l[l.length >> 1], l[l.length - 1]].map((x) => x.thumb).filter(Boolean))); clips = []; } }
+    const items = [...folders.map((x) => M.folder3(x, home + encodeURIComponent(x.dir), plural(x.count, 'video'), x.thumbs || [x.thumb])), ...years,
+      ...clips.map((x) => ({ type: 'clip', id: 'c:' + x.id, name: x.title, taken: x.taken, href: `#/movie/${x.id}`, run: () => M.play(x.id), img: x.thumb || x.backdrop || x.poster, color: '#5b8cff', note: x.kind === 'episode' ? SE(x) : x.taken ? day(x.taken) : x.year ? String(x.year) : '', time: x.duration ? clock(x.duration) : '', progress: x.progress > 1 ? x.progress / 100 : x.progress || 0, seen: x.watched }))];
+    if (!items.length) return false;
+    const path = [...f.path, ...(year !== null ? [{ name: year ? String(year) : 'Undated', dir }] : [])];
+    const crumbs = `<a class="nav" href="${home}">${esc(lib.name)}</a>${path.map((p) => `<span>›</span><a class="nav" href="${home}${encodeURIComponent(p.dir)}">${esc(p.name)}</a>`).join('')}`;
+    const tools = `<div class="seg small" id="v3sort">${[['date', 'Date'], ['title', 'A–Z'], ['added', 'New']].map(([k, n]) => `<button class="nav${sort === k ? ' on' : ''}" data-s="${k}">${n}</button>`).join('')}</div><button class="nav chip" id="v3off">▦ Grid</button>`;
+    const done = M.stage3({ items, crumbs, tools, jumps: jumpsFor(items, sort), key: location.hash });
+    $$('#v3sort button').forEach((b) => b.onclick = () => { localStorage.setItem('jd.vf', JSON.stringify({ ...st, sort: b.dataset.s })); again(); });
+    $('#v3off').onclick = () => { localStorage.setItem(viewKey + '.3d', '0'); again(); };
+    await done; return true;
+  }
+
   // ================= LIBRARY GRID =================
   async function libraryPage(opt) {
     const libs = await api('/api/media/libraries');
@@ -151,6 +194,12 @@
     const viewKey = 'jd.vview.' + (lib ? lib.id : opt.kind || 'x');
     const folderView = !!lib && (opt.dir != null || localStorage.getItem(viewKey) === 'folders');
     const sort = st.sort || (kind === 'home' ? 'date' : 'title');
+    const can3 = JD3D.videos() && !opt.tag && !opt.genre, want3 = can3 && localStorage.getItem(viewKey + '.3d') !== '0' && (kind === 'home' || kind === 'other' || folderView); JD3D.skip = false;
+    if (want3 && lib) { backdrop(''); if (await library3(lib, opt.dir || '', sort, st, viewKey, () => libraryPage(opt))) return; }
+    else if (want3 && opt.kind === 'home') {       // several home-video libraries: one folder each
+      const l = await Promise.all(libs.filter((x) => x.kind === 'home').map(async (x) => { const f = await api(`/api/media/folders?library=${x.id}&sort=date`); return M.folder3({ name: x.name, id: 'lib' + x.id }, `#/videos/lib/${x.id}`, x.count != null ? plural(x.count, 'video') : '', [...f.items.slice(0, 2).map((i) => i.thumb), ...f.folders.flatMap((d) => d.thumbs || [])].filter(Boolean).slice(0, 3)); }));
+      if (l.length) { backdrop(''); const p = M.stage3({ items: l, crumbs: `<b>${esc(title)}</b>`, tools: '<button class="nav chip" id="v3off">▦ Grid</button>', key: location.hash }); $('#v3off').onclick = () => { localStorage.setItem(viewKey + '.3d', '0'); libraryPage(opt); }; return void await p; }
+    }
     const qs = new URLSearchParams();
     if (lib) qs.set('library', lib.id);
     if (opt.tag) qs.set('tag', opt.tag);
@@ -182,12 +231,13 @@
       body = Object.entries(groups).map(([k, l]) => `<h3 class="mgroup">${esc(k)}</h3><div class="wgrid">${l.map((x) => wide(x, { play: true })).join('')}</div>`).join('');
     } else body = `${shows.length ? `<div class="pgrid">${shows.map(poster).join('')}</div>` : ''}${items.length ? (homeish ? `<div class="wgrid">${items.map((x) => wide(x, { play: true })).join('')}</div>` : `<div class="pgrid">${items.map(poster).join('')}</div>`) : ''}`;
     view.innerHTML = `<div class="listhead"><h1>${esc(title)}</h1>${folderView ? '' : `<span class="pill">${items.length + shows.length}</span>`}
-      ${lib ? `<div class="seg small" id="vview"><button class="nav${folderView ? '' : ' on'}" data-v="all">All</button><button class="nav${folderView ? ' on' : ''}" data-v="folders">📁 Folders</button></div>` : ''}
+      ${lib ? `<div class="seg small" id="vview"><button class="nav${folderView ? '' : ' on'}" data-v="all">All</button><button class="nav${folderView ? ' on' : ''}" data-v="folders">📁 Folders</button></div>` : ''}${can3 && (lib || opt.kind === 'home') ? '<button class="chip nav" id="v3on">✨ 3D</button>' : ''}
       <div class="seg small" id="vsort">${[['title', 'A–Z'], ['added', 'Recently added'], ['year', 'Year'], ['rating', 'Rating'], ...(homeish ? [['date', 'Date']] : [])].map(([k, n]) => `<button class="nav${sort === k ? ' on' : ''}" data-s="${k}">${n}</button>`).join('')}</div>
       <label class="switch"><input type="checkbox" class="nav" id="vunw" ${st.unwatched ? 'checked' : ''}>Unwatched only</label></div>
       ${crumbs}
       ${genres.length && !folderView ? `<div class="libchips">${genres.slice(0, 24).map((g) => `<a class="chip nav${opt.genre === g.name ? ' on' : ''}" href="#/videos/genre/${encodeURIComponent(g.name)}">${esc(g.name)} <small>${g.count}</small></a>`).join('')}</div>` : ''}
       ${body || '<div class="empty-state"><h2>Nothing here yet</h2><p>New files are picked up automatically — or run a scan in Settings → Videos.</p></div>'}`;
+    if ($('#v3on')) $('#v3on').onclick = () => { localStorage.setItem(viewKey + '.3d', '1'); if (lib && !homeish && !folderView) { localStorage.setItem(viewKey, 'folders'); location.hash = `#/videos/lib/${lib.id}/f/`; } else libraryPage(opt); };
     $$('#vsort button').forEach((b) => b.onclick = () => { localStorage.setItem('jd.vf', JSON.stringify({ ...st, sort: b.dataset.s })); libraryPage(opt); });
     $('#vunw').onchange = (e) => { localStorage.setItem('jd.vf', JSON.stringify({ ...st, unwatched: e.target.checked })); libraryPage(opt); };
     $$('#vview button').forEach((b) => b.onclick = () => { localStorage.setItem(viewKey, b.dataset.v); location.hash = b.dataset.v === 'folders' ? `#/videos/lib/${lib.id}/f/` : `#/videos/lib/${lib.id}`; });
