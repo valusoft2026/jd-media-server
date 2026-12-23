@@ -19,6 +19,12 @@ N=20; for g in snes:hello.sfc gb:cpu.gb gba:gfx.gba n64:hello.z64 psx:hello.exe;
   js "JDNative.playGame(JSON.stringify({id:90$N,title:'Test $s',system:'$s',systemName:'$s',rom:'http://10.0.2.2:9191/r/$f',romName:'$f'}))"; sleep 14; pic $N-$s; key BACK; sleep 2; key DPAD_UP; for i in 1 2 3 4 5; do key DPAD_DOWN; done; sleep 1; key DPAD_CENTER; sleep 5; N=$((N+1))
 done; pic 29-page
 js "JDNative.playGame(JSON.stringify({id:999,title:'Broken',system:'snes',systemName:'SNES',rom:'http://10.0.2.2:9191/r/none.sfc',romName:'none.sfc'}))"; sleep 8; pic 30-broken-falls-back
+js "location.href='/'"; sleep 8
+# DVR: record until I stop it, then until the show is over, then stop, then watch the recording
+js "location.hash='#/tv'"; sleep 6; js "JDMedia.nativeLive(1)"; sleep 9; pic 60-live; key DPAD_CENTER; sleep 1; pic 61-bar; key DPAD_CENTER; sleep 2; pic 62-ask
+key DPAD_DOWN; key DPAD_CENTER; sleep 4; pic 63-recording; sleep 14; key DPAD_CENTER; sleep 2; key DPAD_CENTER; sleep 2; pic 64-ask-again; key DPAD_DOWN; key DPAD_CENTER; sleep 4; pic 65-until-over
+sleep 8; key DPAD_CENTER; sleep 2; key DPAD_CENTER; sleep 2; key DPAD_CENTER; sleep 5; pic 66-stopped; key DPAD_DOWN; sleep 6; pic 67-next-channel; key BACK; sleep 1; key BACK; sleep 4
+js "location.hash='#/tv/recordings'"; sleep 5; pic 68-list; js "document.querySelector('[data-play]').click()"; sleep 8; pic 69-play-recording; key BACK; sleep 1; key BACK; sleep 3
 js "location.href='/'"; sleep 8; js "JDMedia.play(PLAYID['a-h264'])"; sleep 12; pic 40-video; key BACK; sleep 1; key BACK; sleep 3
 js "location.href='/play/1'"; sleep 12; key HOME; sleep 6; pic 50-homekey; adb shell "ps -A | grep jdmedia" > $O/pid-after-home.txt; ls -la /tmp/jdt/data/saves/*/* >> $O/saves.txt
 adb logcat -d > $O/logcat-all.txt; grep -E 'JDGame|JDPlayer|AndroidRuntime|libretro|DEBUG  ' $O/logcat-all.txt > $O/logcat.txt

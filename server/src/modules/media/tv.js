@@ -162,6 +162,21 @@ async function refreshEpg(sourceId) {
   for (const u of epgUrls(src)) { try { n += await loadEpg(sourceId, u); } catch (e) { console.warn('[epg]', u, e.message); } }
   epgState[sourceId] = `${n} shows`;
 }
+// One channel shows one thing at a time: when a schedule has shows on top of each other, the next one ends the one before
+function oneAtATime(list) {
+  const out = [];
+  for (const p of [...list].sort((a, b) => a.start - b.start || b.stop - a.stop)) {
+    if (!(p.stop > p.start)) continue;
+    const last = out[out.length - 1];
+    if (last && p.start < last.stop) {
+      if (p.start - last.start < 5 * 60e3 || (p.title === last.title && p.stop <= last.stop)) continue;   // the same slot listed twice
+      last.stop = p.start;
+    }
+    out.push({ ...p });
+  }
+  return out;
+}
+const epgOwner = new Map(); // our tvg_id -> which guide file its schedule came from, and how sure the match was
 async function loadEpg(sourceId, url) {
   const chans = db.prepare('SELECT DISTINCT tvg_id, name FROM tv_channels WHERE source_id = ?').all(sourceId);
   const want = new Set(chans.map((c) => c.tvg_id).filter(Boolean));
@@ -175,8 +190,9 @@ async function loadEpg(sourceId, url) {
   if (first && first[0] === 0x1f && first[1] === 0x8b) stream = stream.pipe(zlib.createGunzip());
   stream.setEncoding('utf8');
   const lo = Date.now() - 3 * 3600e3, hi = Date.now() + 48 * 3600e3;
+  const how = new Map(want.size ? [...want].map((x) => [x, 0]) : []); // xmltv id -> 0 same id, 1 same id without @feed, 2 same name, 3 nearly the same name
   const alias = new Map(); // xmltv channel id -> our tvg_id (by display name when ids don't match)
-  const rows = [];
+  const found = new Map(); // our tvg_id -> Map(xmltv id -> shows)
   let buf = '';
   for await (const chunk of stream) {
     buf += chunk;
@@ -186,11 +202,11 @@ async function loadEpg(sourceId, url) {
       if (s < 0) { buf = buf.slice(k + 10); continue; }
       const blk = buf.slice(s, k);
       const id = xmlUn((blk.match(/id="([^"]+)"/) || [])[1]);
-      if (id && !want.has(id) && byBase.has(id.toLowerCase())) alias.set(id, byBase.get(id.toLowerCase()));
+      if (id && !want.has(id) && byBase.has(id.toLowerCase())) { alias.set(id, byBase.get(id.toLowerCase())); how.set(id, 1); }
       for (const dn of blk.matchAll(/<display-name[^>]*>([^<]+)</g)) {
         if (!id || want.has(id) || alias.has(id)) break;
         const n = xmlUn(dn[1]).toLowerCase(), k = normName(n);
-        if (byName.has(n)) alias.set(id, byName.get(n)); else if (k.length > 2 && byName.has(k)) alias.set(id, byName.get(k));
+        if (byName.has(n)) { alias.set(id, byName.get(n)); how.set(id, 2); } else if (k.length > 2 && byName.has(k)) { alias.set(id, byName.get(k)); how.set(id, 3); }
       }
       buf = buf.slice(0, s) + buf.slice(k + 10);
     }
@@ -204,18 +220,31 @@ async function loadEpg(sourceId, url) {
       const start = xmlTime((blk.match(/start="([^"]+)"/) || [])[1]), stop = xmlTime((blk.match(/stop="([^"]+)"/) || [])[1]);
       if (!start || !stop || stop < lo || start > hi) continue;
       const tag = (t) => xmlUn((blk.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`)) || [])[1]);
-      rows.push([tid, start, stop, tag('title'), tag('sub-title'), tag('desc').slice(0, 600), tag('category')]);
+      if (!found.has(tid)) found.set(tid, new Map());
+      const by = found.get(tid); if (!by.has(ch)) by.set(ch, []);
+      by.get(ch).push({ start, stop, title: tag('title'), sub: tag('sub-title'), descr: tag('desc').slice(0, 600), cat: tag('category') });
     }
     if (buf.length > 4e6) buf = buf.slice(-1e6);
   }
   // channels named in the guide but with no tvg-id in the playlist
   for (const c of chans) if (!c.tvg_id) { const hit = [...alias.entries()].find(([, v]) => v === c.name); if (hit) db.prepare('UPDATE tv_channels SET tvg_id = ? WHERE source_id = ? AND name = ?').run(c.name, sourceId, c.name); }
+  // A guide file often lists several feeds of one channel (East, West, HD, other countries). Mixing them puts
+  // shows on top of each other, so each channel takes exactly one: the closest match, then the fullest.
+  let count = 0;
   tx(() => {
+    const wipe = db.prepare('DELETE FROM tv_epg WHERE tvg_id = ?');
     const ins = db.prepare('INSERT OR REPLACE INTO tv_epg(tvg_id, start, stop, title, sub, descr, cat) VALUES(?,?,?,?,?,?,?)');
-    for (const x of rows) ins.run(...x);
+    for (const [tid, by] of found) {
+      const [id, list] = [...by].sort((a, b) => (how.get(a[0]) ?? 9) - (how.get(b[0]) ?? 9) || b[1].length - a[1].length)[0];
+      const rank = how.get(id) ?? 9, had = epgOwner.get(tid);
+      if (had && had.url !== url && had.rank <= rank && Date.now() - had.at < 20 * 3600e3) continue;      // another guide file already covers it, at least as well
+      epgOwner.set(tid, { url, rank, at: Date.now() });
+      wipe.run(tid);                                                     // the old schedule goes: a show that moved must not stay behind
+      for (const p of oneAtATime(list)) { ins.run(tid, p.start, p.stop, p.title, p.sub, p.descr, p.cat); count++; }
+    }
     db.prepare('DELETE FROM tv_epg WHERE stop < ?').run(Date.now() - 6 * 3600e3);
   });
-  return rows.length;
+  return count;
 }
 function refreshAll() {
   for (const s of db.prepare('SELECT id FROM tv_sources WHERE enabled = 1').all()) refreshSource(s.id);
@@ -323,7 +352,7 @@ r.get('/guide', (req, res) => {
   const total = db.prepare(`SELECT COUNT(*) n ${visible} WHERE ${where.join(' AND ')}`).get(...args).n;
   const progs = db.prepare('SELECT start, stop, title, sub, descr, cat FROM tv_epg WHERE tvg_id = ? AND stop > ? AND start < ? ORDER BY start');
   const end = start + hours * 3600e3;
-  res.json({ start, end, total, channels: chans.map((c) => ({ ...chanRow(c, req.user.id), programs: c.tvg_id ? progs.all(c.tvg_id, start, end) : [] })) });
+  res.json({ start, end, total, channels: chans.map((c) => ({ ...chanRow(c, req.user.id), programs: c.tvg_id ? oneAtATime(progs.all(c.tvg_id, start, end)) : [] })) });
 });
 r.get('/now', (req, res) => {
   const now = Date.now();

@@ -61,6 +61,15 @@
     if (i < 0) { list = [{ id: id, number: '', name: name || 'Live TV' }]; i = 0; }
     N.playLive(JSON.stringify({ kind: 'live', channels: list, index: i }));
   };
+  // DVR recordings play in the app's own player too
+  document.addEventListener('click', function (e) {
+    var b = /^#\/tv\/recordings/.test(location.hash) && e.target.closest && e.target.closest('[data-play]');
+    if (!b) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    now = { item: {}, el: b };
+    var t = b.closest('.li'), h = t && t.querySelector('b'), s = t && t.querySelector('.tip');
+    N.playVideo(JSON.stringify({ kind: 'video', url: '/api/dvr/' + b.dataset.play + '/file', title: h ? h.textContent : 'Recording', sub: s ? s.textContent : '', hasVideo: true, position: 0 }));
+  }, true);
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('#guide [data-ch], #favs [data-ch], a[href^="#/tv/ch/"]');
     if (!b || b.dataset.later) return;

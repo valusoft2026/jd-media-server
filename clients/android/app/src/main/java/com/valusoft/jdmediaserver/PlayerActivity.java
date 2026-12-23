@@ -172,7 +172,8 @@ public class PlayerActivity extends Activity {
         stage = st; firstFrame = false; playedAt = Long.MAX_VALUE / 2;
         String api = base + "/api/media/items/" + req.optInt("id");
         String u; long start;
-        if (st == ORIGINAL) { u = api + "/file?orig=1"; offset = 0; start = at; }
+        if (!req.optString("url").isEmpty()) { u = base + req.optString("url"); offset = 0; start = at; stage = ORIGINAL; }      // a recording: one file, nothing to convert
+        else if (st == ORIGINAL) { u = api + "/file?orig=1"; offset = 0; start = at; }
         else {
             offset = at; start = 0;
             u = api + "/stream?t=" + String.format(Locale.US, "%.1f", at / 1000.0) + "&h=" + Math.max(720, getResources().getDisplayMetrics().heightPixels)
@@ -206,7 +207,7 @@ public class PlayerActivity extends Activity {
         if (leaving || st <= stage) return;
         long at = Math.max(target, position());
         Log.i(TAG, "asking the server to convert, stage " + st);
-        if (st >= GAVE_UP) { message("JD can’t play this video. It may be damaged, or its drive may be offline.\nPress Back to return."); stage = GAVE_UP; return; }
+        if (st >= GAVE_UP || !req.optString("url").isEmpty()) { message("JD can’t play this video. It may be damaged, or its drive may be offline.\nPress Back to return."); stage = GAVE_UP; return; }
         load(st, at);
     }
     private void failed(PlaybackException e) {
@@ -227,7 +228,7 @@ public class PlayerActivity extends Activity {
         tuneTry = attempt; firstFrame = false; playedAt = Long.MAX_VALUE / 2;
         final JSONObject c = req.optJSONArray("channels").optJSONObject(channel);
         title.setText((c.optString("number") + "  " + c.optString("name")).trim());
-        if (attempt == 0) { sub.setText(""); loadNow(c.optInt("id")); }
+        if (attempt == 0) { sub.setText(""); loadNow(c.optInt("id")); loadDvr(); }
         if (attempt > 2) { player.stop(); spin.setVisibility(View.GONE); message(c.optString("name") + " isn’t broadcasting right now.\nPress Up or Down for another channel."); return; }
         spin.setVisibility(View.VISIBLE);
         tuning = http.newCall(new Request.Builder().url(base + "/api/tv/channels/" + c.optInt("id") + "/play").build());
@@ -267,7 +268,7 @@ public class PlayerActivity extends Activity {
     }
     private void zap(int d) {
         int n = req.optJSONArray("channels").length(); if (n == 0) return;
-        channel = (channel + d + n) % n; note.setVisibility(View.GONE); showBar();
+        channel = (channel + d + n) % n; dvr = null; record.setText("● Record"); note.setVisibility(View.GONE); showBar();
         if (tuning != null) tuning.cancel();
         JSONObject c = req.optJSONArray("channels").optJSONObject(channel);
         title.setText((c.optString("number") + "  " + c.optString("name")).trim()); sub.setText("");
@@ -290,7 +291,7 @@ public class PlayerActivity extends Activity {
         if (stage == ORIGINAL) player.seekTo(t); else load(stage, t);
     };
     private void save(Runnable then) {
-        if (live || player == null) { if (then != null) then.run(); return; }
+        if (live || player == null || !req.optString("url").isEmpty()) { if (then != null) then.run(); return; }
         double pos = (ended ? length() : position()) / 1000.0, len = length() / 1000.0;
         if (!ended && (stage == GAVE_UP || !firstFrame && req.optBoolean("hasVideo"))) { if (then != null) then.run(); return; }  // nothing was watched
         String j = String.format(Locale.US, "{\"position\":%.1f,\"duration\":%.1f}", pos, len);
@@ -336,6 +337,62 @@ public class PlayerActivity extends Activity {
     }
     @Override protected void onDestroy() { ui.removeCallbacksAndMessages(null); if (player != null) player.release(); super.onDestroy(); }
 
+    // ---------- recording what you're watching (the JD server records, so you can change channel or leave) ----------
+    private TextView record;
+    private JSONObject dvr;                      // {program, recording} for this channel
+    private interface Got { void go(JSONObject j) throws Exception; }
+    private void dvrCall(String method, String path, JSONObject body, Got ok) {
+        Request.Builder q = new Request.Builder().url(base + "/api/dvr" + path);
+        if (!"GET".equals(method)) q.method(method, body == null ? null : RequestBody.create(body.toString(), MediaType.parse("application/json")));
+        http.newCall(q.build()).enqueue(new Callback() {
+            @Override public void onFailure(Call k, IOException e) { if (!"GET".equals(method)) ui.post(() -> say("Couldn’t reach the JD server")); }
+            @Override public void onResponse(Call k, Response r) {
+                try (Response x = r) {
+                    JSONObject j = new JSONObject(x.body().string());
+                    if (!x.isSuccessful()) { if (!"GET".equals(method)) ui.post(() -> say(j.optString("error", "That didn’t work"))); return; }
+                    ui.post(() -> { if (!leaving) try { ok.go(j); } catch (Exception e) { Log.w(TAG, "dvr", e); } });
+                } catch (Exception ignored) {}       // a JD server older than 0.19 has no answer here: no Record button
+            }
+        });
+    }
+    private int channelId() { return req.optJSONArray("channels").optJSONObject(channel).optInt("id"); }
+    private String clockAt(long t) { return android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date(t)); }
+    private void say(String s) { android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show(); }
+    private void loadDvr() {
+        final int id = channelId();
+        dvrCall("GET", "/now?channel=" + id, null, j -> {
+            if (id != channelId()) return;
+            dvr = j; JSONObject on = j.optJSONObject("recording");
+            record.setText(on == null ? "● Record" : on.optBoolean("open") ? "■ Recording" : "■ Recording until " + clockAt(on.optLong("stop")));
+            boolean was = record.getVisibility() == View.VISIBLE; record.setVisibility(View.VISIBLE);
+            if (!was && bar.getVisibility() == View.VISIBLE) record.requestFocus();
+        });
+    }
+    private void recordMenu() {
+        if (dvr == null) return;
+        final int id = channelId(); final JSONObject p = dvr.optJSONObject("program"), on = dvr.optJSONObject("recording");
+        List<String> names = new ArrayList<>(); List<Runnable> go = new ArrayList<>();
+        if (on != null) { names.add("Stop recording"); go.add(() -> dvrCall("DELETE", "/" + on.optInt("id"), null, j -> { say("Recording stopped. It’s in Live TV, Recordings"); loadDvr(); })); }
+        if (p != null && (on == null || on.optBoolean("open"))) { names.add("Record until this show is over (" + clockAt(p.optLong("stop")) + ")"); go.add(() -> startRec(id, "show")); }
+        if (p == null && on == null) { names.add("Record for 1 hour"); go.add(() -> startRec(id, "60")); }
+        if (on == null || !on.optBoolean("open")) { names.add("Keep recording until I stop it"); go.add(() -> startRec(id, "stop")); }
+        if (p != null && on == null) { names.add("Record every new airing"); go.add(() -> { try { dvrCall("POST", "", new JSONObject().put("channelId", id).put("title", p.optString("title")).put("series", true), j -> { say("Every new “" + p.optString("title") + "” on this channel will be recorded"); loadDvr(); }); } catch (Exception ignored) {} }); }
+        names.add("Cancel"); go.add(() -> {});
+        String head = p != null ? p.optString("title") : req.optJSONArray("channels").optJSONObject(channel).optString("name");
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(head)
+            .setItems(names.toArray(new String[0]), (d, w) -> go.get(w).run()).setOnDismissListener(d -> { if (!leaving) showBar(); }).show();
+    }
+    private void startRec(int id, String until) {
+        try {
+            dvrCall("POST", "/now", new JSONObject().put("channelId", id).put("until", until), j -> {
+                Log.i(TAG, "recording " + j);
+                say(j.optBoolean("open") ? "Recording until you stop it (8 hours at most). You can change channel or leave." : "Recording until " + clockAt(j.optLong("stop")) + ". You can change channel or leave.");
+                loadDvr();
+                ui.postDelayed(() -> dvrCall("GET", "/now?channel=" + id + "&job=" + j.optInt("id"), null, x -> { JSONObject s = x.optJSONObject("job"); if (s != null && "failed".equals(s.optString("status"))) { say("The recording didn’t work: " + s.optString("error")); loadDvr(); } }), 8000);
+            });
+        } catch (Exception ignored) {}
+    }
+
     // ---------- the remote ----------
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
@@ -357,9 +414,10 @@ public class PlayerActivity extends Activity {
             case KeyEvent.KEYCODE_CHANNEL_UP: if (down && live) zap(1); return true;
             case KeyEvent.KEYCODE_CHANNEL_DOWN: if (down && live) zap(-1); return true;
         }
+        if (live && k == KeyEvent.KEYCODE_DPAD_UP) { if (down) zap(-1); return true; }
+        if (live && k == KeyEvent.KEYCODE_DPAD_DOWN) { if (down) zap(1); return true; }
+        if (live && (k == KeyEvent.KEYCODE_MEDIA_RECORD || k == KeyEvent.KEYCODE_MENU)) { if (first) { showBar(); recordMenu(); } return true; }
         if (live && !onButtons) {
-            if (k == KeyEvent.KEYCODE_DPAD_UP) { if (down) zap(-1); return true; }
-            if (k == KeyEvent.KEYCODE_DPAD_DOWN) { if (down) zap(1); return true; }
             if (ok) { if (first) { if (shown) hideBar(); else showBar(); } return true; }
         }
         if (!live && !onButtons) {
@@ -414,24 +472,25 @@ public class PlayerActivity extends Activity {
         buttons.addView(button("Subtitles", v -> pick(C.TRACK_TYPE_TEXT, "Subtitles")));
         buttons.addView(button("Audio", v -> pick(C.TRACK_TYPE_AUDIO, "Audio")));
         buttons.addView(button("Start over", v -> { target = 0; dragging = true; ui.post(seekNow); line.requestFocus(); }));
+        record = button("● Record", v -> recordMenu()); record.setVisibility(View.GONE); buttons.addView(record);
         LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(-1, -2); l2.topMargin = dp(12);
         bar.addView(buttons, l2);
         root.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         setContentView(root);
         root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         title.setText(req.optString("title")); sub.setText(req.optString("sub")); sub.setVisibility(live || !req.optString("sub").isEmpty() ? View.VISIBLE : View.GONE);
-        if (live) { line.setVisibility(View.GONE); row.setVisibility(View.GONE); buttons.setVisibility(View.GONE); bar.setFocusable(true); }
+        if (live) { line.setVisibility(View.GONE); row.setVisibility(View.GONE); buttons.getChildAt(2).setVisibility(View.GONE); }
     }
     private void message(String s) { note.setText(s); note.setVisibility(View.VISIBLE); spin.setVisibility(View.GONE); }
     private final Runnable hide = this::hideBar;
     private void showBar() {
-        if (bar.getVisibility() != View.VISIBLE) { bar.setVisibility(View.VISIBLE); if (!live) line.requestFocus(); }
+        if (bar.getVisibility() != View.VISIBLE) { bar.setVisibility(View.VISIBLE); if (!live) line.requestFocus(); else { record.requestFocus(); if (dvr != null) loadDvr(); } }
         Tracks t = player == null ? Tracks.EMPTY : player.getCurrentTracks();
         buttons.getChildAt(0).setVisibility(count(t, C.TRACK_TYPE_TEXT) > 0 ? View.VISIBLE : View.GONE);
         buttons.getChildAt(1).setVisibility(count(t, C.TRACK_TYPE_AUDIO) > 1 ? View.VISIBLE : View.GONE);
         draw(); hideSoon();
     }
-    private void hideSoon() { ui.removeCallbacks(hide); if (player != null && player.isPlaying()) ui.postDelayed(hide, 4000); }
+    private void hideSoon() { ui.removeCallbacks(hide); if (player != null && player.isPlaying()) ui.postDelayed(hide, live ? 7000 : 4000); }
     private void hideBar() { ui.removeCallbacks(hide); bar.setVisibility(View.GONE); }
     private void draw() { if (live || bar.getVisibility() != View.VISIBLE) return; long p = position(), n = length(); time.setText(clock(p) + " / " + clock(n)); line.set(p, offset + player.getBufferedPosition(), n); }
     private static String clock(long ms) { long s = ms / 1000; return s >= 3600 ? String.format(Locale.US, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String.format(Locale.US, "%d:%02d", s / 60, s % 60); }

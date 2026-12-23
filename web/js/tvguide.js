@@ -46,8 +46,32 @@
       ${p ? `<h2>${esc(p.title)}</h2><div class="tip">${fmtT(p.start)} – ${fmtT(p.stop)}${p.sub ? ' · ' + esc(p.sub) : ''}</div><i class="pbar big"><b style="width:${Math.round(((now - p.start) / (p.stop - p.start)) * 100)}%"></b></i><p>${esc((p.descr || '').slice(0, 280))}</p>` : '<h2>Live</h2><div class="tip">No guide information for this channel.</div>'}
       ${n ? `<div class="tip">Next: <b>${esc(n.title)}</b> at ${fmtT(n.start)}</div>` : ''}`;
   }
+  // ---- DVR: record what you're watching: until the show is over, or until you stop it ----
+  async function recordLive(ch) {
+    if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+    const d = await api(`/api/dvr/now?channel=${ch.id}`), p = d.program, on = d.recording;
+    const opt = (k, label, main) => `<button class="btn${main ? ' primary' : ''} nav" data-now="${k}"${main ? ' data-autofocus' : ''}>${label}</button>`;
+    const m = JD.modal(`<h2>${on ? 'Recording now' : 'Record'}</h2><div class="tip">${esc(ch.name)}${p ? ` · ${esc(p.title)} · ends ${fmtT(p.stop)}` : ''}${on ? `<br>${on.open ? 'Records until you stop it' : `Records until ${fmtT(on.stop)}`}` : ''}</div>
+      <div class="actions" style="margin-top:16px;flex-wrap:wrap">
+        ${on ? opt('end', '■ Stop recording', true) : ''}
+        ${p && !(on && !on.open) ? opt('show', 'Until this show is over', !on) : ''}
+        ${!p && !on ? opt('60', 'For 1 hour', true) : ''}
+        ${on && on.open ? '' : opt('stop', 'Keep recording until I stop it')}
+        ${p && !on ? opt('series', 'Every new airing') : ''}<button class="btn nav" data-close>Cancel</button></div>`);
+    JD.$$('[data-now]', m).forEach((b) => b.onclick = async () => {
+      const k = b.dataset.now; JD.closeModal();
+      try {
+        if (k === 'end') { await api(`/api/dvr/${on.id}`, { method: 'DELETE' }); return toast('Recording stopped. It’s in Live TV → Recordings'); }
+        if (k === 'series') { await api('/api/dvr', { method: 'POST', body: JSON.stringify({ channelId: ch.id, title: p.title, series: true }) }); return toast(`Recording every new “${esc(p.title)}” on ${esc(ch.name)}`); }
+        const j = await api('/api/dvr/now', { method: 'POST', body: JSON.stringify({ channelId: ch.id, until: k }) });
+        toast(j.open ? 'Recording until you stop it (8 hours at most)' : `Recording until ${fmtT(j.stop)}`, 5000);
+        setTimeout(async () => { const x = (await api(`/api/dvr/now?channel=${ch.id}&job=${j.id}`)).job; if (x && x.status === 'failed') toast(`The recording didn’t work: ${esc(x.error || '')}`, 8000); }, 8000);
+      } catch (e) { toast(esc(e.message), 6000); }
+    });
+  }
   // ---- DVR: record one showing or every new airing of a series ----
   function recordMenu(ch, p) {
+    if (!p || (p.start <= Date.now() && p.stop > Date.now())) return recordLive(ch);
     const m = JD.modal(`<h2>Record</h2><div class="tip">${esc(ch.name)}</div>
       ${p ? `<h3 style="margin:10px 0 2px">${esc(p.title)}</h3><div class="tip">${new Date(p.start).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: tz() })} · ${fmtT(p.start)} – ${fmtT(p.stop)}${p.sub ? ' · ' + esc(p.sub) : ''}</div>` : '<div class="tip" style="margin-top:8px">No guide information — record the channel for a set time.</div>'}
       <div class="actions" style="margin-top:16px;flex-wrap:wrap">
@@ -80,7 +104,7 @@
     });
   }, true);
   document.addEventListener('click', (e) => {
-    if (e.target.id !== 'tvRec' || !cur) return;
+    if (!/^tvRec2?$/.test(e.target.id) || !cur) return;
     const ch = st.channels.find((x) => x.id === cur.id) || cur, now = Date.now();
     recordMenu(ch, (ch.programs || []).find((x) => x.start <= now && x.stop > now));
   });
@@ -134,7 +158,7 @@
     st.fav = !!opts.fav; st.offset = 0;
     st.start = Math.floor((Date.now() - 15 * 60e3) / SLOT) * SLOT;
     view.innerHTML = `<section class="tvtop">
-        <div class="tvplayer" id="tvPlayer"><video id="tvV" playsinline autoplay></video><button class="tvfs nav" id="tvFs" title="Full screen (F)">⛶ Full screen</button><div class="tvbanner" id="tvBanner" hidden></div></div>
+        <div class="tvplayer" id="tvPlayer"><video id="tvV" playsinline autoplay></video><button class="tvfs tvrec nav" id="tvRec2">● Record</button><button class="tvfs nav" id="tvFs" title="Full screen (F)">⛶ Full screen</button><div class="tvbanner" id="tvBanner" hidden></div></div>
         <div class="tvnow" id="tvNow"><h2>Pick a channel</h2><div class="tip">${native() ? 'OK to watch. ☰ on a channel to favorite or record it.' : 'Click a channel to watch it here. Click it again (or press Enter twice) for full screen.'}</div></div>
       </section>
       <div class="tvbar"><button class="chip nav tvonly" id="tvFs2">⛶ Full screen</button><button class="chip nav${!st.fav && !st.group ? ' on' : ''}" data-gr="">All</button><button class="chip nav${st.fav ? ' on' : ''}" data-gr="★">★ Favorites</button>
@@ -166,7 +190,7 @@
     const g = await api(`/api/tv/guide?fav=1&hours=4&limit=200&start=${Date.now() - 3 * 3600e3}`);
     st.channels = g.channels;
     view.innerHTML = `<section class="tvtop">
-        <div class="tvplayer" id="tvPlayer"><video id="tvV" playsinline autoplay></video><button class="tvfs nav" id="tvFs" title="Full screen (F)">⛶ Full screen</button><div class="tvbanner" id="tvBanner" hidden></div></div>
+        <div class="tvplayer" id="tvPlayer"><video id="tvV" playsinline autoplay></video><button class="tvfs tvrec nav" id="tvRec2">● Record</button><button class="tvfs nav" id="tvFs" title="Full screen (F)">⛶ Full screen</button><div class="tvbanner" id="tvBanner" hidden></div></div>
         <div class="tvnow" id="tvNow"><h2>Your favorite channels</h2><div class="tip">Pick one below. Click it again for full screen.</div></div>
       </section>
       <div class="section-h"><h2>★ Favorites</h2><span class="muted">${g.channels.length} channel${g.channels.length === 1 ? '' : 's'}</span><a class="chip nav" href="#/tv" style="margin-left:auto">Full guide</a></div>

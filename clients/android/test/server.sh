@@ -9,7 +9,7 @@ $F $S -c:v mpeg4 -c:a mp3 $T/v/c-oldcam.avi
 $F $S -c:v mpeg2video -b:v 4M -c:a mp2 $T/v/d-camcorder.mpg
 $F $S -c:v prores_ks -c:a pcm_s16le $T/v/e-prores.mov
 for i in 1 2 3 4 5 6 7 8; do $F -f lavfi -i "gradients=s=640x360:d=3:seed=$i" -c:v libx264 -preset ultrafast -pix_fmt yuv420p $T/v/Family/clip$i.mp4; done
-$F -f lavfi -i testsrc2=s=640x360:r=25:d=120 -f lavfi -i sine=d=120 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 50 -c:a aac -hls_time 4 -hls_list_size 0 $T/hls/live.m3u8
+nohup ffmpeg -v error -y -re -f lavfi -i testsrc2=s=640x360:r=25 -f lavfi -i sine -c:v libx264 -preset ultrafast -b:v 1500k -pix_fmt yuv420p -g 50 -c:a aac -f hls -hls_time 4 -hls_list_size 6 -hls_flags delete_segments $T/hls/live.m3u8 >/dev/null 2>&1 &
 bash clients/android/test/roms.sh $T/hls/r; mkdir -p $T/games/nes; cp $T/hls/r/suite.nes "$T/games/nes/Test Suite.nes"
 (cd $T/hls && nohup python3 -m http.server 9191 >/dev/null 2>&1 &)
 (cd server && JD_DATA=$T/data MASTER_FOLDER=$T/games BROWSE_ROOTS=$T nohup node src/index.js > /tmp/jdserver.log 2>&1 &)

@@ -440,3 +440,4 @@ body.mnp-open #view { padding-right: 410px; }
 #mnp[data-skin="winamp"] h2 { order: 1; } #mnp[data-skin="winamp"] .np-sub { order: 2; } #mnp[data-skin="winamp"] .np-viz { order: 3; } #mnp[data-skin="winamp"] .np-art { order: 4; max-height: 16vh; max-width: 16vh; align-self: flex-start; }
 #mnp[data-skin="winamp"].full .np-art { max-height: none; max-width: none; align-self: center; }
 #mnp[data-skin="winamp"].full .np-top { margin: -48px -6vw 0; padding: 6px 12px; }
+.tvrec { right: auto; left: 12px; color: #ff8a8a; }

@@ -19,6 +19,10 @@ CREATE TABLE IF NOT EXISTS dvr_jobs (
 CREATE TABLE IF NOT EXISTS dvr_rules (id INTEGER PRIMARY KEY, channel_id INTEGER, title TEXT, user_id INTEGER, keep INTEGER DEFAULT 0, created INTEGER);
 `);
 
+// open = "keep recording until I stop it" (pressed while watching)
+if (!db.prepare('PRAGMA table_info(dvr_jobs)').all().some((c) => c.name === 'open')) db.exec('ALTER TABLE dvr_jobs ADD COLUMN open INTEGER DEFAULT 0');
+const MAX = 8 * 3600e3;            // nothing records longer than this, so a forgotten recording can't fill the drive
+
 const settings = () => ({
   folder: getSetting('dvrFolder', path.join(U.mediaFolder(), 'Recordings')),
   padBefore: getSetting('dvrPadBefore', 1), padAfter: getSetting('dvrPadAfter', 3),
@@ -41,7 +45,8 @@ function startJob(j) {
   const base = path.join(dir, `${safe(j.title)} - ${stamp(j.start)}`);
   const ts = base + '.ts';
   const h = headersFor(ch);
-  const secs = Math.max(30, Math.round((j.stop + s.padAfter * 60e3 - Date.now()) / 1000));
+  // tick() ends it on time (the end can move while recording: "keep recording"); -t is only a safety stop
+  const secs = Math.round((Math.max(MAX, j.stop - Date.now()) + MAX + 3600e3) / 1000);
   const args = ['-v', 'error', '-nostdin', '-y', '-user_agent', h['user-agent'] || 'Mozilla/5.0'];
   if (h.referer) args.push('-referer', h.referer);
   args.push('-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '10', '-i', ch.url, '-t', String(secs), '-map', '0:v:0?', '-map', '0:a?', '-c', 'copy', '-f', 'mpegts', ts);
@@ -87,11 +92,13 @@ function applyRules() {
   }
 }
 function tick() {
+  const s = settings(), now = Date.now();
+  try {
+    // stop anything past its end
+    for (const [id, r] of running) { const j = db.prepare('SELECT stop, open FROM dvr_jobs WHERE id = ?').get(id); if (!j || now > j.stop + (j.open ? 0 : s.padAfter * 60e3)) r.proc.kill('SIGINT'); }
+  } catch (e) { console.error('[dvr]', e.message); }
   try {
     applyRules();
-    const s = settings(), now = Date.now();
-    // stop anything past its end (ffmpeg's -t normally does this)
-    for (const [id, r] of running) { const j = db.prepare('SELECT stop FROM dvr_jobs WHERE id = ?').get(id); if (!j || now > j.stop + (s.padAfter + 2) * 60e3) r.proc.kill('SIGINT'); }
     const due = db.prepare("SELECT * FROM dvr_jobs WHERE status = 'scheduled' AND start - ? <= ? ORDER BY start").all(s.padBefore * 60e3, now);
     for (const j of due) {
       if (j.stop < now) { db.prepare("UPDATE dvr_jobs SET status = 'failed', error = 'Missed (the server was off)' WHERE id = ?").run(j.id); continue; }
@@ -113,6 +120,38 @@ r.get('/', (req, res) => {
   const jobs = db.prepare("SELECT * FROM dvr_jobs WHERE status != 'cancelled' ORDER BY CASE status WHEN 'recording' THEN 0 WHEN 'scheduled' THEN 1 ELSE 2 END, CASE WHEN status = 'scheduled' THEN start ELSE -start END LIMIT 500").all();
   const rules = db.prepare('SELECT r.*, c.name channel FROM dvr_rules r LEFT JOIN tv_channels c ON c.id = r.channel_id ORDER BY r.title').all();
   res.json({ jobs: jobs.map(row), rules, recording: running.size, settings: req.user.role === 'admin' ? settings() : undefined });
+});
+// ---- while watching: what's on this channel, and is it being recorded? ----
+const onNow = (ch) => (ch.tvg_id && db.prepare('SELECT title, sub, start, stop FROM tv_epg WHERE tvg_id = ? AND start <= ? AND stop > ? ORDER BY start DESC LIMIT 1').get(ch.tvg_id, Date.now(), Date.now())) || null;
+const recNow = (ch) => db.prepare("SELECT * FROM dvr_jobs WHERE channel_id = ? AND status = 'recording' ORDER BY id DESC LIMIT 1").get(ch.id);
+const recRow = (j, u) => j && { id: j.id, title: j.title, stop: j.stop, open: !!j.open, status: j.status, error: j.error, mine: j.user_id === u.id || u.role === 'admin' };
+r.get('/now', (req, res) => {
+  const ch = channel(Number(req.query.channel));
+  if (!ch) return res.status(404).json({ error: 'No such channel' });
+  const asked = Number(req.query.job) && db.prepare('SELECT * FROM dvr_jobs WHERE id = ?').get(Number(req.query.job));
+  res.json({ program: onNow(ch), recording: recRow(recNow(ch), req.user) || null, job: recRow(asked, req.user) || undefined });
+});
+// {channelId, until: 'show' | 'stop' | minutes}: start now. If the channel is already being recorded, only its end moves.
+r.post('/now', json, (req, res) => {
+  const b = req.body || {}, ch = channel(Number(b.channelId)), now = Date.now();
+  if (!ch) return res.status(400).json({ error: 'Pick a channel' });
+  const p = onNow(ch), open = b.until === 'stop' ? 1 : 0, mins = Number(b.until);
+  if (b.until === 'show' && !p) return res.status(400).json({ error: 'The guide doesn’t say when this show ends' });
+  if (!open && b.until !== 'show' && !(mins >= 1 && mins <= 480)) return res.status(400).json({ error: 'How long should it record?' });
+  const stop = open ? now + MAX : Math.min(now + MAX, b.until === 'show' ? p.stop : now + mins * 60e3);
+  const cur = recNow(ch);
+  if (cur) {
+    if (cur.user_id !== req.user.id && req.user.role !== 'admin') return res.status(403).json({ error: 'Someone else is already recording this channel' });
+    db.prepare('UPDATE dvr_jobs SET stop = ?, open = ? WHERE id = ?').run(stop, open, cur.id);
+    return res.json(recRow({ ...cur, stop, open }, req.user));
+  }
+  const s = settings();
+  if (running.size >= s.maxAtOnce) return res.status(409).json({ error: `Already recording ${running.size} channel${running.size === 1 ? '' : 's'}. Stop one first, or raise the limit in Settings` });
+  const id = Number(db.prepare('INSERT INTO dvr_jobs(channel_id, channel, title, sub, start, stop, open, user_id, created) VALUES(?,?,?,?,?,?,?,?,?)').run(ch.id, ch.name, b.until === 'show' ? p.title : ch.name, b.until === 'show' ? p.sub || null : null, now, stop, open, req.user.id, now).lastInsertRowid);
+  startJob(db.prepare('SELECT * FROM dvr_jobs WHERE id = ?').get(id));
+  const j = db.prepare('SELECT * FROM dvr_jobs WHERE id = ?').get(id);
+  if (j.status === 'failed') return res.status(500).json({ error: j.error });
+  res.json(recRow(j, req.user));
 });
 // Record one airing ({channelId, start, stop, title}) or a series ({channelId, title, series: true})
 r.post('/', json, (req, res) => {
