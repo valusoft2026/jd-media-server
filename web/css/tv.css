@@ -111,3 +111,14 @@ html.tv .blbl { font-size: 15px; line-height: 19px; max-height: 38px; }
 html.tv .box .art img { object-fit: contain; }
 html.tv .grid .box .lbl { height: auto; max-height: calc(8px + 2.6em); line-height: 1.3; }
 html.tv button.li:focus-visible :is(.tip, .state) { color: inherit; } html.tv .fair { max-height: 25vh; }
+
+/* ---------- the TV layout on a computer: a mouse works too ---------- */
+#tvMenu { display: none; }
+html.tv.desk body.spine #tvMenu { display: inline-flex; cursor: pointer; flex: 0 0 auto; }
+html.tv.desk:not(.keys) body { cursor: default; }
+html.tv.desk:not(.keys) :is(a, button, .nav, label) { cursor: pointer; }
+html.tv.desk .top #addBtn { display: inline-flex !important; }
+html.tv.desk:not(.keys) :is(.btn, .chip, .bcat, .ctile, .li button, #spine .sp-i, #spine .sp-k, .iconbtn):hover { background: var(--glass2) !important; }
+html.tv.desk:not(.keys) :is(.wcard, .fcard, .pcard, .acard, .box):hover :is(.wimg, .fthumb, .pimg, .aimg, .art), html.tv.desk:not(.keys) .bcell:hover .bart { box-shadow: 0 0 0 3px var(--accent) !important; }
+html.tv.desk ::-webkit-scrollbar { display: block; width: 10px; height: 10px; } html.tv.desk ::-webkit-scrollbar-thumb { background: rgba(127,140,165,.4); border-radius: 5px; }
+html.tv.desk :is(.tvbar, .bletters, #spine .sp-list)::-webkit-scrollbar { display: none; }

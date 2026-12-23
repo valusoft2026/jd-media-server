@@ -5,7 +5,7 @@ All three apps do the same thing: find the JD server on the home network (or tak
 ## Mac (Apple Silicon) — signed + notarized
 
 ```sh
-cd clients/desktop && npm install && npm run dist:mac && cd dist && xcrun notarytool submit JD-Media-Server-App-1.0.0-arm64.dmg --keychain-profile valu-notary --wait && xcrun stapler staple JD-Media-Server-App-1.0.0-arm64.dmg
+cd clients/desktop && npm install && npm run dist:mac && cd dist && xcrun notarytool submit JD-Media-Server-App-1.4.0-arm64.dmg --keychain-profile valu-notary --wait && xcrun stapler staple JD-Media-Server-App-1.4.0-arm64.dmg
 ```
 electron-builder signs with the Developer ID Application certificate in your keychain.
 

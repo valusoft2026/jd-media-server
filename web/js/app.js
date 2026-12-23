@@ -859,7 +859,7 @@ let JD_THEMES = [];
     box.innerHTML = `<div class="settings">
       <div class="panel" style="column-span:all"><h3>TV mode (this screen)</h3>
         <div class="tip">A layout made for the couch: bigger landscape view, clear remote focus, lighter drawing for TV boxes like Fire TV. ${document.documentElement.classList.contains('tv') ? '<b>On now.</b>' : '<b>Off now.</b>'}</div>
-        <div class="seg" id="tvMode" style="margin-top:10px">${[['auto', 'Automatic (TVs)'], ['1', 'Always on'], ['0', 'Off']].map(([v, t]) => `<button class="nav${tvPref === v ? ' on' : ''}" data-v="${v}">${t}</button>`).join('')}</div></div>
+        <div class="seg" id="tvMode" style="margin-top:10px">${[['auto', window.JDNative?.app === 'desktop' ? 'Automatic (on in this app)' : 'Automatic (TVs)'], ['1', 'Always on'], ['0', 'Off (computer layout)']].map(([v, t]) => `<button class="nav${tvPref === v ? ' on' : ''}" data-v="${v}">${t}</button>`).join('')}</div></div>
       <div class="panel" style="column-span:all"><h3>Test your remote</h3>
         <div class="tip">Press buttons on your remote, air mouse or controller. JD shows what it received and what it does with it. If a button shows nothing, JD never got it (see the remote's setup below).</div>
         <div id="keyLog" class="keylog" tabindex="0"><span class="tip">Waiting for a button…</span></div></div>

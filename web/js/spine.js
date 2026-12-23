@@ -89,6 +89,14 @@
     const h = location.hash || '#/';
     box.innerHTML = kids.map(([n, href]) => `<a class="sp-k nav${decodeURIComponent(h) === decodeURIComponent(href) ? ' on' : ''}" href="${href}">${esc(n)}</a>`).join('');
   }
+  // Something was chosen: the menu gets out of the way at once, even with the pointer still on it (it opens again when the pointer comes back)
+  function fold() {
+    const el = $('#spine'); if (!el) return;
+    clearTimeout(closeT);
+    if (el.contains(document.activeElement)) { if (window.JDNav) window.JDNav.want = Date.now() - lastKey < 1500; document.activeElement.blur(); }
+    el.classList.remove('wide');
+  }
+  let openAtDown = null;
   function setOpen(id) {
     if (open === id) return;
     open = id;
@@ -106,7 +114,8 @@
   const expand = (on) => { clearTimeout(closeT); const el = $('#spine'); if (!el) return; if (on) el.classList.add('wide'); else closeT = setTimeout(() => { el.classList.remove('wide'); $$('#spine .sp-sec.tvopen').forEach((x) => x.classList.remove('tvopen')); const c = current(); if (c) setOpen(c.id); }, isTV() ? 0 : 160); };
   function wire(el) {
     el.addEventListener('mouseenter', () => { if (!isTV() && Date.now() - lastKey > 3000) expand(true); });
-    el.addEventListener('mouseleave', () => { if (!el.contains(document.activeElement)) expand(false); });
+    el.addEventListener('pointerdown', () => { openAtDown = open; }, true);
+    el.addEventListener('mouseleave', () => { if (isTV()) { if (!document.documentElement.classList.contains('keys')) window.JDNav.closeMenu(); return; } if (!el.contains(document.activeElement)) expand(false); });
     el.addEventListener('focusin', (e) => {
       if (isTV()) return;   // TV: nav.js opens and closes the menu (Left at the edge / Right or Back)
       expand(true); const sec = e.target.closest('.sp-sec'); if (sec && e.target.classList.contains('sp-i')) setOpen(sec.dataset.s);
@@ -117,26 +126,26 @@
       const sec = a.closest('.sp-sec');
       // TV remote: OK on a section that has a list (Home videos, Live TV, Photos, Music, Arcade) opens that list here;
       // OK on a section without one (Home, My list, Settings) goes straight to it
-      if (isTV() && sec && e.detail === 0) {
+      if (isTV() && sec) {
         const s = sections.find((x) => x.id === sec.dataset.s);
         if (s && (s.kids || s.lib || s.arcade)) {
           e.preventDefault();
           const was = sec.classList.contains('tvopen');
           $$('#spine .sp-sec.tvopen').forEach((x) => x.classList.remove('tvopen'));
-          if (!was) { sec.classList.add('tvopen'); fillKids(s.id).then(() => sec.querySelector('.sp-k')?.focus()); }
+          if (!was) { sec.classList.add('tvopen'); fillKids(s.id).then(() => { if (e.detail === 0) sec.querySelector('.sp-k')?.focus(); }); }
           return;
         }
       }
+      // mouse or touch on a section with a list: the first click opens its list, the next one goes to its page
+      const s = sec && sections.find((x) => x.id === sec.dataset.s);
+      if (s && !isTV() && e.detail > 0 && openAtDown !== s.id && (s.kids || s.lib || s.arcade) && getComputedStyle(el).flexDirection !== 'row') { e.preventDefault(); setOpen(s.id); openAtDown = s.id; return; }
       if (sec) setOpen(sec.dataset.s);
-      // a mouse/touch click goes to the page: let go of focus so the menu folds away when the pointer leaves
-      // (remote/keyboard selection keeps focus here so its sub-items can be reached)
-      if (e.target.closest('.sp-k') || e.detail > 0) { (e.target.closest('a') || a).blur(); if (!el.matches(':hover')) expand(false); }
     });
     // clicking a link inside closes the spine on touch screens
     el.addEventListener('click', (e) => {
       const l = e.target.closest('a');
       if (isTV()) { if (l && !e.defaultPrevented && l.getAttribute('href') === (location.hash || '#/')) { e.preventDefault(); window.JDNav.closeMenu(); } return; }   // already on that page
-      if (e.target.closest('.sp-k') && matchMedia('(hover: none)').matches) expand(false); });
+      if (l && !e.defaultPrevented) fold(); });
   }
 
   async function apply() {
@@ -150,7 +159,7 @@
     apply, mode, refresh: async () => { built = false; await apply(); },
     set(m) { localStorage.setItem('jd.nav', m); built = false; apply(); },
     onRoute() {
-      tvPicked();
+      if (isTV()) tvPicked(); else if ($('#spine.wide')) fold();
       if (mode() !== 'spine') return;
       const el = $('#spine'); if (!el) return render();
       const c = current(), h = decodeURIComponent(location.hash || '#/');

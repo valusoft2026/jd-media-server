@@ -16,6 +16,16 @@ const readCfg = () => { try { return JSON.parse(fs.readFileSync(CFG, 'utf8')); }
 { const insecure = (readCfg().servers || []).map((s) => s.url).filter((u) => /^http:/.test(u)); if (insecure.length) app.commandLine.appendSwitch('unsafely-treat-insecure-origin-as-secure', insecure.join(',')); }
 const saveCfg = (c) => { fs.mkdirSync(path.dirname(CFG), { recursive: true }); fs.writeFileSync(CFG, JSON.stringify({ ...readCfg(), ...c }, null, 2)); };
 let win = null;
+// one window: opening JD again brings the first one forward
+if (!process.env.JD_TEST_SETUP && !app.requestSingleInstanceLock()) app.exit(0);
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
+// The TV layout is drawn 1280 wide, like on the Fire TV, and scaled to whatever this screen is
+let tvLayout = readCfg().layout !== 'desk';
+function fit() {
+  if (!win || win.isDestroyed()) return;
+  const [w, h] = win.getContentSize(), local = win.webContents.getURL().startsWith('file:');
+  win.webContents.setZoomFactor(tvLayout && !local ? Math.max(0.6, Math.min(4, w / 1280, h / 620)) : 1);
+}
 
 // ---- is there a JD server at this address? ----
 function probe(base, timeout = 1500) {
@@ -59,13 +69,14 @@ app.on('certificate-error', (e, wc, url, err, cert, cb) => { if (ownOrigin(url))
 // Live connections (lobbies, voice, streamed games) check certificates separately: trust the home server's own
 // certificate for your saved servers' addresses; everything else gets the normal check.
 const ownHost = (h) => servers().some((s) => { try { return new URL(s.url).hostname === h; } catch { return false; } });
+const back = () => win.webContents.executeJavaScript('window.JDBack ? (JDBack(), true) : false').then((ok) => { if (!ok && win.webContents.navigationHistory.canGoBack()) win.webContents.navigationHistory.goBack(); }).catch(() => {});
 function openServer(url) {
   win.loadURL(url).catch(() => {});
 }
 function createWindow() {
   win = new BrowserWindow({
-    width: 1400, height: 860, backgroundColor: '#07090F', title: 'JD Media Server', show: false,
-    autoHideMenuBar: true,
+    width: Number(process.env.JD_TEST_W) || 1400, height: Number(process.env.JD_TEST_H) || 860, backgroundColor: '#07090F', title: 'JD Media Server', show: false,
+    autoHideMenuBar: true, minWidth: 900, minHeight: 560,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), partition: 'persist:jd', contextIsolation: true, sandbox: true }
   });
   win.once('ready-to-show', () => { win.show(); if (readCfg().fullscreen) win.setFullScreen(true); });
@@ -87,6 +98,12 @@ function createWindow() {
     if (i.key === 'F11' || (i.key === 'f' && i.meta && i.control)) { win.setFullScreen(!win.isFullScreen()); e.preventDefault(); }
     if (i.key.toLowerCase() === 's' && i.shift && (i.control || i.meta)) { showSetup(); e.preventDefault(); }
   });
+  for (const ev of ['resize', 'enter-full-screen', 'leave-full-screen', 'maximize', 'unmaximize']) win.on(ev, () => { fit(); setTimeout(fit, 250); });
+  win.webContents.on('did-navigate', fit); win.webContents.on('dom-ready', fit);
+  // Back on a Windows remote, media keyboard or mouse
+  win.on('app-command', (e, cmd) => { if (cmd === 'browser-backward') { e.preventDefault(); back(); } });
+  win.on('swipe', (e, dir) => { if (dir === 'left') back(); });
+  win.webContents.on('render-process-gone', () => { const u = readCfg().server; if (u) openServer(u); else showSetup(); });
   const s = readCfg().server;
   if (process.env.JD_TEST_SETUP) showSetup();
   else if (s) secureUrl(s).then((u) => { if (u !== s) remember(u); openServer(u); });
@@ -116,6 +133,9 @@ function setTv(o) {
 }
 ipcMain.handle('jd:tv', (e, o) => (o ? setTv(o) : tvState()));
 ipcMain.handle('jd:forget', (e, url) => { saveCfg({ servers: servers().filter((s) => s.url !== url) }); return servers(); });
+ipcMain.on('jd:layout', (e, on) => { if (tvLayout !== !!on) { tvLayout = !!on; saveCfg({ layout: on ? 'tv' : 'desk' }); buildMenu(); } fit(); });
+ipcMain.handle('jd:full', () => win.webContents.executeJavaScript('window.__jdFull && __jdFull()', true));      // counts as a click, so a controller can start full screen
+function setLayout(on) { win.webContents.executeJavaScript(`localStorage.setItem('jd.tv', '${on ? 1 : 0}'); location.reload()`).catch(() => {}); }
 ipcMain.handle('jd:setup', () => showSetup());
 ipcMain.handle('jd:openWeb', (e, url) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); });
 
@@ -143,6 +163,7 @@ function buildMenu() {
       { label: 'Servers & invites…', accelerator: 'CmdOrCtrl+Shift+S', click: () => showSetup() },
       { label: 'Home', accelerator: 'CmdOrCtrl+Shift+H', click: () => { const s = readCfg().server; if (s) openServer(s); } },
       { type: 'separator' },
+      { label: 'TV layout (off = computer layout)', type: 'checkbox', checked: tvLayout, accelerator: 'CmdOrCtrl+Shift+T', click: (m) => setLayout(m.checked) },
       { label: 'Always full screen (TV box)', type: 'checkbox', checked: tv.fullscreen, click: (m) => setTv({ fullscreen: m.checked }) },
       { label: 'Open when this computer starts', type: 'checkbox', checked: tv.startup, click: (m) => setTv({ startup: m.checked }) },
       { role: 'togglefullscreen' }, { role: 'reload' }, ...(isMac ? [] : [{ role: 'quit' }])

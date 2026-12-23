@@ -71,5 +71,14 @@
     const f = [...document.querySelectorAll('button, input')]; const i = f.indexOf(document.activeElement);
     const n = f[Math.max(0, Math.min(f.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]; if (n) { n.focus(); e.preventDefault(); }
   });
+  // the server was off or restarting: go back in by itself as soon as it answers
+  if (q.get('msg') && q.get('last')) { const t = setInterval(async () => { if (document.activeElement === $('#addr') && $('#addr').value !== q.get('last')) return; const r = parse(await Promise.resolve(JDSetup.probe(q.get('last')))); if (r && r.url) { clearInterval(t); JDSetup.use(r.url); } }, 5000); }
+  // a controller works here too
+  let held = 0;
+  setInterval(() => {
+    const b = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(Boolean).reduce((m, p) => m || (p.buttons[12]?.pressed || p.axes[1] < -0.6 ? 'ArrowUp' : p.buttons[13]?.pressed || p.axes[1] > 0.6 ? 'ArrowDown' : p.buttons[0]?.pressed ? 'A' : 0), 0);
+    if (b && b !== held) { if (b === 'A') document.activeElement.click(); else dispatchEvent(new KeyboardEvent('keydown', { key: b, cancelable: true })); }
+    held = b;
+  }, 60);
   search();
 </script></body></html>

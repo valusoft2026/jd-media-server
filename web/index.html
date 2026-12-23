@@ -4,8 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <script>/* TV mode: the Fire TV / Android TV app (or ?tv=1, remembered; ?tv=0 turns it off) gets a 1280-wide 10-foot layout instead of the tablet one */
-(function(){try{var q=/[?&]tv=([01])/.exec(location.search);if(q)localStorage.setItem('jd.tv',q[1]);var f=localStorage.getItem('jd.tv');var on=f?f==='1':/JDTV|AFT[A-Z]|; ?TV\b|Android TV|GoogleTV|BRAVIA|SMART-TV|SmartTV|Tizen|Web0S|CrKey/.test(navigator.userAgent);
-if(on){document.documentElement.classList.add('tv');var w=window.innerWidth||screen.width;if(w<1200||w>1400)document.querySelector('meta[name=viewport]').setAttribute('content','width=1280, initial-scale='+(w/1280).toFixed(3)+', viewport-fit=cover');}}catch(e){}})();</script>
+(function(){try{var U=navigator.userAgent,D=document.documentElement,N=window.JDNative,app=!!(N&&N.app==='desktop'),q=/[?&]tv=([01])/.exec(location.search);if(q)localStorage.setItem('jd.tv',q[1]);var f=localStorage.getItem('jd.tv');
+/* the Mac and PC apps use the TV layout too, unless it's switched off */
+var on=f?f==='1':app||/JDTV|AFT[A-Z]|; ?TV\b|Android TV|GoogleTV|BRAVIA|SMART-TV|SmartTV|Tizen|Web0S|CrKey/.test(U);
+if(app||(/Windows NT|Macintosh|X11|CrOS/.test(U)&&!/JDTV|AFT[A-Z]|BRAVIA|SMART-TV|SmartTV|Tizen|Web0S|CrKey/.test(U)))D.classList.add('desk');
+if(app&&N.layout)N.layout(on);
+if(on){D.classList.add('tv');var w=window.innerWidth||screen.width;if(w<1200||w>1400)document.querySelector('meta[name=viewport]').setAttribute('content','width=1280, initial-scale='+(w/1280).toFixed(3)+', viewport-fit=cover');}}catch(e){}})();</script>
 <meta name="theme-color" content="#07090F">
 <title>JD Media Server</title>
 <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
@@ -17,6 +21,7 @@ if(on){document.documentElement.classList.add('tv');var w=window.innerWidth||scr
 <body>
 <div class="backdrop" id="backdrop"><i></i><i></i></div>
 <header class="top" id="top">
+  <a class="iconbtn" id="tvMenu" role="button" aria-label="Menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></a>
   <a class="brand nav" href="#/" aria-label="Home"><span class="logo">JD</span><span>HOME</span></a>
   <div class="crumbs" id="crumbs"></div>
   <label class="search"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>

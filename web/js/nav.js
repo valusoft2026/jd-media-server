@@ -66,7 +66,7 @@
     if (isTV()) return moveTV(dir);
     const cur = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     const els = [...document.querySelectorAll(SEL)].filter((e) => e !== cur && visible(e) && !e.closest('[hidden]'));
-    if (!cur) { const first = document.querySelector('[data-autofocus]') || els[0]; if (first) focus(first); return; }
+    if (!cur) { const first = document.querySelector('[data-autofocus]') || els.find((e) => e.closest('#modal')) || els.find((e) => e.closest('#view')) || els[0]; if (first) focus(first); return; }
     const a = cur.getBoundingClientRect();
     const ax = a.left + a.width / 2, ay = a.top + a.height / 2;
     let best = null, bestScore = Infinity;
@@ -156,8 +156,8 @@
   requestAnimationFrame(loop);
   // TV: every page starts with something highlighted (the first picture if there is one)
   function land() {
-    const a = document.activeElement;
-    if (!isTV() || inMenu() || document.getElementById('modal') || document.body.classList.contains('playing') || (a && a !== document.body && a.isConnected && a.getClientRects().length)) return;
+    const a = document.activeElement, want = window.JDNav.want; window.JDNav.want = false;
+    if ((!isTV() && !want) || inMenu() || document.getElementById('modal') || document.body.classList.contains('playing') || (a && a !== document.body && a.isConnected && a.getClientRects().length)) return;
     const f = document.querySelector('#view [data-autofocus]') || [...document.querySelectorAll('#view :is(.hero .btn, .wcard, .fcard, .pcard, .acard, .box, .ctile, .ph, .gch)')].find((e) => e.getClientRects().length) || document.querySelector('#view .nav');
     if (f) { focus(f); if (!f.closest('.guide')) window.scrollTo(0, 0); }
   }
@@ -172,6 +172,31 @@
   const back = () => root.classList.remove('keys');
   document.addEventListener('pointerdown', back, true); document.addEventListener('touchstart', back, true); document.addEventListener('wheel', back, true);
   document.addEventListener('mousemove', (e) => { if (lx >= 0 && (Math.abs(e.clientX - lx) > 3 || Math.abs(e.clientY - ly) > 3)) root.classList.remove('keys'); lx = e.clientX; ly = e.clientY; }, true);
-  if (/JDTV|AFT[A-Z]/.test(navigator.userAgent) || root.classList.contains('tv')) root.classList.add('keys');
+  if (/JDTV|AFT[A-Z]/.test(navigator.userAgent) || (root.classList.contains('tv') && !root.classList.contains('desk'))) root.classList.add('keys');
 })();
 
+// The TV layout on a computer (the Mac and PC app, or TV mode in a browser): the same remote and controller handling, and a mouse works too
+(function () {
+  const root = document.documentElement, N = window.JDNative && window.JDNative.app === 'desktop' ? window.JDNative : null;
+  const tvDesk = () => root.classList.contains('tv') && root.classList.contains('desk');
+  document.addEventListener('mousemove', (e) => { if (e.clientX > 330 && tvDesk() && !root.classList.contains('keys')) window.JDNav.closeMenu(); });
+  document.addEventListener('mousemove', (e) => { if (e.clientX <= 3 && !e.buttons && tvDesk() && !document.fullscreenElement && !document.getElementById('modal') && !document.body.classList.contains('playing') && !document.querySelector('#spine.wide')) window.JDNav.openMenu(); });
+  document.addEventListener('click', (e) => {
+    if (!tvDesk()) return;
+    if (e.target.closest && e.target.closest('#tvMenu')) return void window.JDNav.openMenu();
+    if (document.querySelector('#spine.wide') && !e.target.closest('#spine')) { e.preventDefault(); e.stopPropagation(); window.JDNav.closeMenu(); }     // a click beside the menu only closes it
+  }, true);
+  // Back from a mouse's side button, a media keyboard or a remote (Windows can report one press twice)
+  let last = 0;
+  const once = () => { const t = Date.now(); if (t - last < 350) return false; last = t; return true; };
+  document.addEventListener('nav:back', () => { last = Date.now(); }, true);
+  window.JDBack = () => { if (once()) document.dispatchEvent(new CustomEvent('nav:back')); };
+  if (!N) return;
+  document.addEventListener('mouseup', (e) => { if (e.button === 3) { e.preventDefault(); window.JDBack(); } }, true);
+  // full screen started with a controller: browsers only allow that after a click or key, so the app does it
+  if (N.full) {
+    const raw = Element.prototype.requestFullscreen;
+    window.__jdFull = () => window.__jdFullEl && raw.call(window.__jdFullEl);
+    Element.prototype.requestFullscreen = function (o) { return raw.call(this, o).catch(() => { window.__jdFullEl = this; return N.full(); }); };
+  }
+})();
