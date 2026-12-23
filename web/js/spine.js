@@ -33,7 +33,7 @@
     sections = [
       { id: 'home', icon: 'home', label: 'Home', href: '#/', match: /^#\/?$/ },
       ...vids.map((l) => ({ id: 'lib' + l.id, icon: KIND_ICON[l.kind] || 'other', label: l.name, href: `#/videos/lib/${l.id}`, match: new RegExp(`^#/videos/lib/${l.id}(/|$)`), lib: l })),
-      { id: 'live', icon: 'live', label: 'Live TV', href: '#/tv', match: /^#\/tv/, kids: [['Guide', '#/tv'], ['Favorites', '#/tv/fav'], ['Recordings', '#/tv/recordings']] },
+      { id: 'live', icon: 'live', label: 'Live TV', href: '#/tv', match: /^#\/tv/, kids: [['Guide', '#/tv'], ['Favorites', '#/tv/fav'], ['Find a show', '#/tv/find'], ['Recordings', '#/tv/recordings']] },
       { id: 'stream', icon: 'stream', label: 'Streaming', href: '#/watch', match: /^#\/(watch|title)/, kids: [['Discover', '#/watch'], ['Watchlist', '#/watch/list'], ['My services', '#/watch/services']] },
       { id: 'mylist', icon: 'star', label: 'My list', href: '#/mylist', match: /^#\/mylist/ },
       ...(photos.length ? [{ id: 'photos', icon: 'photos', label: 'Photos', href: '#/photos', match: /^#\/photos/, kids: [['Timeline', '#/photos'], ['Memories', '#/photos/memories'], ['Albums', '#/photos/albums'], ['Folders', '#/photos/folders'], ['Favorites', '#/photos/fav']] }] : []),

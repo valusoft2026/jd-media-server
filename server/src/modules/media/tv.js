@@ -176,6 +176,11 @@ function oneAtATime(list) {
   }
   return out;
 }
+// "S2E5" from either way guides write it: onscreen "S02E05", or xmltv_ns "1.4.0/1" (counted from 0)
+function episode(blk) {
+  const on = blk.match(/<episode-num[^>]*>\s*S(\d+)\s*E(\d+)/i); if (on) return `S${+on[1]}E${+on[2]}`;
+  const ns = blk.match(/<episode-num[^>]*xmltv_ns[^>]*>\s*(\d+)[^.<]*\.\s*(\d+)/i); return ns ? `S${+ns[1] + 1}E${+ns[2] + 1}` : null;
+}
 const epgOwner = new Map(); // our tvg_id -> which guide file its schedule came from, and how sure the match was
 async function loadEpg(sourceId, url) {
   const chans = db.prepare('SELECT DISTINCT tvg_id, name FROM tv_channels WHERE source_id = ?').all(sourceId);
@@ -189,7 +194,7 @@ async function loadEpg(sourceId, url) {
   const first = await new Promise((res) => stream.once('readable', () => { const c = stream.read(2); if (c) stream.unshift(c); res(c); }));
   if (first && first[0] === 0x1f && first[1] === 0x8b) stream = stream.pipe(zlib.createGunzip());
   stream.setEncoding('utf8');
-  const lo = Date.now() - 3 * 3600e3, hi = Date.now() + 48 * 3600e3;
+  const lo = Date.now() - 3 * 3600e3, hi = Date.now() + 5 * 24 * 3600e3;      // far enough ahead to find a show and record its series
   const how = new Map(want.size ? [...want].map((x) => [x, 0]) : []); // xmltv id -> 0 same id, 1 same id without @feed, 2 same name, 3 nearly the same name
   const alias = new Map(); // xmltv channel id -> our tvg_id (by display name when ids don't match)
   const found = new Map(); // our tvg_id -> Map(xmltv id -> shows)
@@ -222,7 +227,10 @@ async function loadEpg(sourceId, url) {
       const tag = (t) => xmlUn((blk.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`)) || [])[1]);
       if (!found.has(tid)) found.set(tid, new Map());
       const by = found.get(tid); if (!by.has(ch)) by.set(ch, []);
-      by.get(ch).push({ start, stop, title: tag('title'), sub: tag('sub-title'), descr: tag('desc').slice(0, 600), cat: tag('category') });
+      // new or a repeat? Guides say <new/>, <previously-shown/>, or put a small raised "New" behind the title
+      const raw = tag('title'), title = raw.replace(/\s*(ᴺᵉʷ|ᴸᶦᵛᵉ|ᴸⁱᵛᵉ)/g, '').trim();
+      const isnew = /<new\b/.test(blk) || /<premiere\b/.test(blk) || /ᴺᵉʷ/.test(raw) ? 1 : /<previously-shown\b/.test(blk) ? 0 : null;
+      by.get(ch).push({ start, stop, title, sub: tag('sub-title'), descr: tag('desc').slice(0, 400), cat: tag('category'), ep: episode(blk), isnew });
     }
     if (buf.length > 4e6) buf = buf.slice(-1e6);
   }
@@ -233,14 +241,14 @@ async function loadEpg(sourceId, url) {
   let count = 0;
   tx(() => {
     const wipe = db.prepare('DELETE FROM tv_epg WHERE tvg_id = ?');
-    const ins = db.prepare('INSERT OR REPLACE INTO tv_epg(tvg_id, start, stop, title, sub, descr, cat) VALUES(?,?,?,?,?,?,?)');
+    const ins = db.prepare('INSERT OR REPLACE INTO tv_epg(tvg_id, start, stop, title, sub, descr, cat, ep, isnew) VALUES(?,?,?,?,?,?,?,?,?)');
     for (const [tid, by] of found) {
       const [id, list] = [...by].sort((a, b) => (how.get(a[0]) ?? 9) - (how.get(b[0]) ?? 9) || b[1].length - a[1].length)[0];
       const rank = how.get(id) ?? 9, had = epgOwner.get(tid);
       if (had && had.url !== url && had.rank <= rank && Date.now() - had.at < 20 * 3600e3) continue;      // another guide file already covers it, at least as well
       epgOwner.set(tid, { url, rank, at: Date.now() });
       wipe.run(tid);                                                     // the old schedule goes: a show that moved must not stay behind
-      for (const p of oneAtATime(list)) { ins.run(tid, p.start, p.stop, p.title, p.sub, p.descr, p.cat); count++; }
+      for (const p of oneAtATime(list)) { ins.run(tid, p.start, p.stop, p.title, p.sub, p.descr, p.cat, p.ep, p.isnew); count++; }
     }
     db.prepare('DELETE FROM tv_epg WHERE stop < ?').run(Date.now() - 6 * 3600e3);
   });
@@ -350,7 +358,7 @@ r.get('/guide', (req, res) => {
   const limit = Math.min(500, Number(req.query.limit) || 150), offset = Number(req.query.offset) || 0;
   const chans = db.prepare(`SELECT c.* ${visible} WHERE ${where.join(' AND ')} ORDER BY (c.id IN (SELECT channel_id FROM user_tv WHERE user_id = ${Number(req.user.id)} AND favorite = 1)) DESC, COALESCE(c.number, 99999), c.name LIMIT ${limit} OFFSET ${offset}`).all(...args);
   const total = db.prepare(`SELECT COUNT(*) n ${visible} WHERE ${where.join(' AND ')}`).get(...args).n;
-  const progs = db.prepare('SELECT start, stop, title, sub, descr, cat FROM tv_epg WHERE tvg_id = ? AND stop > ? AND start < ? ORDER BY start');
+  const progs = db.prepare('SELECT start, stop, title, sub, descr, cat, ep, isnew FROM tv_epg WHERE tvg_id = ? AND stop > ? AND start < ? ORDER BY start');
   const end = start + hours * 3600e3;
   res.json({ start, end, total, channels: chans.map((c) => ({ ...chanRow(c, req.user.id), programs: c.tvg_id ? oneAtATime(progs.all(c.tvg_id, start, end)) : [] })) });
 });

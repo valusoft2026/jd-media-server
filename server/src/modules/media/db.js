@@ -116,3 +116,7 @@ module.exports = { db };
 { const have = new Set(db.prepare('PRAGMA table_info(media_items)').all().map((c) => c.name));
   if (!have.has('opt_path')) db.exec('ALTER TABLE media_items ADD COLUMN opt_path TEXT');
   if (!have.has('opt_state')) db.exec('ALTER TABLE media_items ADD COLUMN opt_state TEXT'); }
+// the guide knows which episode it is (S2E5) and whether it's new (1), a repeat (0) or doesn't say
+{ const have = new Set(db.prepare('PRAGMA table_info(tv_epg)').all().map((c) => c.name));
+  if (!have.has('ep')) db.exec('ALTER TABLE tv_epg ADD COLUMN ep TEXT');
+  if (!have.has('isnew')) db.exec('ALTER TABLE tv_epg ADD COLUMN isnew INTEGER'); }

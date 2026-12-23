@@ -940,18 +940,14 @@ let JD_THEMES = [];
         <b style="display:block;margin-top:10px">Lobbies</b>${list(a.lobbies, (l) => `${esc(l.people.join(', '))}${l.game ? ` <span class="tip">playing ${esc(l.game)}${l.server ? ' on the server' : ''}</span>` : ''}`, 'No one in a lobby.')}
         <b style="display:block;margin-top:10px">Recording</b>${list(a.recordings, (r) => `${esc(r.title)} <span class="tip">${esc(r.channel)} · until ${new Date(r.stop).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>`, 'Nothing recording.')}
         ${a.scans.length ? `<div class="tip" style="margin-top:8px">${a.scans.map(esc).join(' · ')}</div>` : ''}</div>
-      <div class="panel"><h3>DVR</h3><div class="tip">Where Live TV recordings are saved, and how much extra to record before and after each show.</div>
-        <div class="field" style="margin-top:10px"><code id="dvrF">${esc(dvr.folder)}</code><button class="btn small nav" id="dvrPick">Change folder…</button></div>
-        <div class="field"><label class="tip">Start early (min) <input class="inp nav" id="dvrB" type="number" min="0" max="30" value="${dvr.padBefore}" style="width:80px"></label><label class="tip">Keep going after (min) <input class="inp nav" id="dvrA" type="number" min="0" max="60" value="${dvr.padAfter}" style="width:80px"></label><label class="tip">Shows at once <input class="inp nav" id="dvrM" type="number" min="1" max="6" value="${dvr.maxAtOnce}" style="width:70px"></label><button class="btn small primary nav" id="dvrSave">Save</button></div>
-        <a class="btn small nav" href="#/tv/recordings">Open recordings</a></div>
+      <div class="panel"><h3>DVR</h3><div class="tip">${dvr.space?.online === false ? '<b style="color:var(--warn)">The recording drive isn’t connected.</b> ' : ''}Recordings go to <code>${esc(dvr.folder)}</code> · ${fmtSize(dvr.space?.used || 0)} used${dvr.limitGB ? ` of ${dvr.limitGB} GB` : ', no limit'}.</div>
+        <div class="field" style="margin-top:10px"><a class="btn small nav" href="#/tv/dvr">Drive, space limit & recording</a><a class="btn small nav" href="#/tv/recordings">Open recordings</a></div></div>
       <div class="panel" style="column-span:all"><h3>Server log <span class="tip">newest first</span></h3><div class="seg" id="logSeg"><button class="nav on" data-lv="">All</button><button class="nav" data-lv="error">Errors</button><button class="nav" data-lv="warn">Warnings</button></div>
         <div class="logbox" id="logBox"></div></div></div>`;
     const drawLog = (l) => { $('#logBox').innerHTML = l.length ? l.map((e) => `<div class="lg ${e.level}"><span>${new Date(e.t).toLocaleTimeString()}</span>${esc(e.msg)}</div>`).join('') : '<div class="tip">Nothing here.</div>'; };
     drawLog(logs);
     $$('[data-lv]').forEach((b) => b.onclick = async () => { $$('[data-lv]').forEach((y) => y.classList.toggle('on', y === b)); drawLog(await api('/api/admin/logs?level=' + b.dataset.lv)); });
     if ($('#errLink')) $('#errLink').onclick = (e) => { e.preventDefault(); $('[data-lv="error"]').click(); $('#logBox').scrollIntoView({ behavior: 'smooth' }); };
-    $('#dvrPick').onclick = () => window.JDMedia.folderBrowser('Where should recordings go?', 'Pick a folder with plenty of space — an hour of HD TV is about 2–4 GB.', async (p) => { const r = await api('/api/dvr/settings', { method: 'PUT', body: JSON.stringify({ folder: p }) }); closeModal(); $('#dvrF').textContent = r.folder; toast('Recordings folder saved'); });
-    $('#dvrSave').onclick = async () => { try { await api('/api/dvr/settings', { method: 'PUT', body: JSON.stringify({ padBefore: $('#dvrB').value, padAfter: $('#dvrA').value, maxAtOnce: $('#dvrM').value }) }); toast('Saved'); } catch (e) { toast(esc(e.message)); } };
     // live refresh of the numbers while this page is open (not while typing)
     srvT = setTimeout(() => { if (document.body.contains(box) && location.hash.startsWith('#/settings/server') && !box.contains(document.activeElement?.closest('input'))) serverPage(box); }, 5000);
   }

@@ -110,3 +110,4 @@ html.tv .blbl { font-size: 15px; line-height: 19px; max-height: 38px; }
 /* covers elsewhere: whole box, whole title */
 html.tv .box .art img { object-fit: contain; }
 html.tv .grid .box .lbl { height: auto; max-height: calc(8px + 2.6em); line-height: 1.3; }
+html.tv button.li:focus-visible :is(.tip, .state) { color: inherit; } html.tv .fair { max-height: 25vh; }

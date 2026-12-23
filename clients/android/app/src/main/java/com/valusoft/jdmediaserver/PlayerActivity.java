@@ -376,7 +376,10 @@ public class PlayerActivity extends Activity {
         if (p != null && (on == null || on.optBoolean("open"))) { names.add("Record until this show is over (" + clockAt(p.optLong("stop")) + ")"); go.add(() -> startRec(id, "show")); }
         if (p == null && on == null) { names.add("Record for 1 hour"); go.add(() -> startRec(id, "60")); }
         if (on == null || !on.optBoolean("open")) { names.add("Keep recording until I stop it"); go.add(() -> startRec(id, "stop")); }
-        if (p != null && on == null) { names.add("Record every new airing"); go.add(() -> { try { dvrCall("POST", "", new JSONObject().put("channelId", id).put("title", p.optString("title")).put("series", true), j -> { say("Every new “" + p.optString("title") + "” on this channel will be recorded"); loadDvr(); }); } catch (Exception ignored) {} }); }
+        if (p != null && on == null) for (String mode : new String[]{ "new", "all" }) {
+            names.add("new".equals(mode) ? "Record the series: new episodes only" : "Record the series: every episode");
+            go.add(() -> { try { dvrCall("POST", "", new JSONObject().put("channelId", id).put("title", p.optString("title")).put("series", true).put("mode", mode), j -> { say(("new".equals(mode) ? "New episodes" : "Every episode") + " of “" + p.optString("title") + "” on this channel will be recorded"); loadDvr(); }); } catch (Exception ignored) {} });
+        }
         names.add("Cancel"); go.add(() -> {});
         String head = p != null ? p.optString("title") : req.optJSONArray("channels").optJSONObject(channel).optString("name");
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setTitle(head)
