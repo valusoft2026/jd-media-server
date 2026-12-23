@@ -266,7 +266,15 @@ class EmuActivity : ComponentActivity() {
     private val held = HashSet<Int>()
     private var combo: Runnable? = null
     private val down = HashSet<Pair<Int, Int>>()
-    private fun send(action: Int, key: Int, port: Int) { if (action == KeyEvent.ACTION_DOWN) down.add(key to port) else down.remove(key to port); view?.sendKeyEvent(action, key, port) }
+    private val since = HashMap<Pair<Int, Int>, Long>()
+    /** Games look at the buttons once per frame. A quick tap can go down and up in between, so a press always lasts a few frames. */
+    private fun send(action: Int, key: Int, port: Int) {
+        val k = key to port; val now = android.os.SystemClock.uptimeMillis()
+        if (action == KeyEvent.ACTION_DOWN) { down.add(k); since[k] = now; view?.sendKeyEvent(action, key, port); return }
+        val at = since[k] ?: 0L; val left = at + 70 - now
+        if (left > 0) root.postDelayed({ if (since[k] == at) { down.remove(k); view?.sendKeyEvent(action, key, port) } }, left)
+        else { down.remove(k); view?.sendKeyEvent(action, key, port) }
+    }
     private fun release() { for ((k, p) in down.toList()) send(KeyEvent.ACTION_UP, k, p); for (p in 0..3) view?.sendMotionEvent(LibretroDroid.MOTION_SOURCE_DPAD, 0f, 0f, p) }
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
