@@ -9,6 +9,7 @@
   "homepage": "https://github.com/valusoft2026/jd-media-server",
   "scripts": {
     "start": "electron .",
+    "release": "node build/release.js",
     "dist:mac": "electron-builder --mac dmg --arm64",
     "dist:win": "electron-builder --win nsis --x64",
     "dist:mac-intel": "electron-builder --mac dmg --x64"

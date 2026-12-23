@@ -23,6 +23,14 @@ Signing: add repository secrets `ANDROID_KEYSTORE_B64` (base64 of a keystore), `
 
 ## Publishing
 
+Mac and Windows, one command in `clients/desktop` (builds, signs, notarizes on the Mac, uploads, removes the older version):
+
+```sh
+npm install && npm run release
+```
+
+By hand:
+
 ```sh
 gh release upload app-v1.0.0 <file> -R valusoft2026/jd-media-server
 ```
