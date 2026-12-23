@@ -20,9 +20,15 @@
       }));
     }).catch(function () { return webPlay.call(M, id, opts); });
   };
+  // a console this device can't run itself: on a TV the server runs the game and streams it; elsewhere it plays in the web player
+  var elsewhere = function (id, resume) {
+    var web = function () { location.href = '/play/' + id + '?web=1' + (resume ? '&resume=1' : ''); };
+    if (N.platform() !== 'firetv') return web();
+    get('/api/party/lobbies').then(function (l) { if (!l[0]) throw 0; location.href = '/lobby/' + encodeURIComponent(l[0].slug) + '?game=' + id + '&solo=1'; }).catch(web);
+  };
   // games: the app downloads the game and runs it with its own emulator. Systems it doesn't have go to the web player.
   M.nativeGame = function (id, resume) {
-    var web = function () { location.href = '/play/' + id + '?web=1' + (resume ? '&resume=1' : ''); };
+    var web = function () { elsewhere(id, resume); };
     var el = document.activeElement;
     fetch('/play/' + id + '?web=1' + (resume ? '&resume=1' : '')).then(function (r) { return r.text(); }).then(function (t) {
       var m = t.match(/window\.JD = (\{.*?\});<\/script>/), c = m && JSON.parse(m[1]);
@@ -36,7 +42,7 @@
   // the player closed: play the next episode, or go back to exactly where you were
   M.nativeDone = function (r) {
     var was = now; now = null;
-    if (r.kind === 'game' && r.failed) { location.href = '/play/' + r.id + '?web=1' + (r.resume ? '&resume=1' : ''); return; }
+    if (r.kind === 'game' && r.failed) { elsewhere(r.id, r.resume); return; }
     if (r.ended && was && was.item.next) return M.play(was.item.next.id, { from: 0 });
     if (r.kind === 'video' && /^#\/(movie|show)/.test(location.hash)) {
       return Promise.resolve(M.route(location.hash)).then(function () { var b = document.querySelector('#dPlay, #sPlay'); if (b) b.focus(); });

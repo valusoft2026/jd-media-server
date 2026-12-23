@@ -5,6 +5,8 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const slug = decodeURIComponent(location.pathname.split('/').pop());
   const preselect = Number(new URLSearchParams(location.search).get('game')) || null;
+  // One player on a TV that can't run this console itself: the server runs it, the game starts by itself, and leaving goes back to its page
+  const solo = new URLSearchParams(location.search).get('solo') === '1' && !!preselect; let soloStarted = false, soloAt = 0;
   const SLOTC = ['#4FD1C5', '#FFB547', '#A78BFA', '#F472B6'];
   const toast = (msg, ms = 3500) => { const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = msg; $('#toasts').appendChild(t); setTimeout(() => t.remove(), ms); };
 
@@ -87,7 +89,7 @@
         document.body.classList.toggle('guest', !isHost());
         loadCatalog().then(() => {
           renderAll(); renderVotes();
-          if (isHost() && preselect && !L.room.game) send({ type: 'select', gameId: preselect });
+          if (isHost() && preselect && (solo ? !L.room.playing && L.room.members.length === 1 && L.room.game?.id !== preselect : !L.room.game)) send({ type: 'select', gameId: preselect });
           if (L.room.game) fetchRom(L.room.game);
           if (L.room.playing && !L.inGame && L.room.streaming) enterGame({ mode: 'server', game: L.room.game, why: L.room.mode && L.room.mode.why });
           else if (L.room.playing && !L.inGame) toast('A game is in progress — you’ll join the next one.');
@@ -107,7 +109,7 @@
       case 'srv-tier': if (L.stream) JDStream.tier(m.tier); return;
       case 'srv-stat': L.sstat = m; if (L.stream) drawStats(); return;
       case 'start': L.room.playing = true; L.room.members = m.members; enterGame(m); return;
-      case 'end': L.room.playing = false; leaveGame(m.reason); return;
+      case 'end': L.room.playing = false; leaveGame(m.reason); if (solo && soloStarted && Date.now() - soloAt > 8000) location.replace(`/#/game/${preselect}`); return;
       case 'g':
         if (typeof m.k === 'string' && m.k.startsWith('rtc')) return voiceMsg(m);
         if (m.k === 'cheats-on') { L.cheatsOn = m.n; updateWho(); }
@@ -280,6 +282,7 @@
     const players = L.room.members.filter((p) => p.slot >= 0);
     const onServer = L.room.mode && L.room.mode.now === 'server';
     const ready = onServer || players.every((p) => p.romReady);
+    if (solo && !soloStarted && isHost() && ready && !L.room.playing && L.room.members.length === 1 && g.id === preselect) { soloStarted = true; soloAt = Date.now(); setTimeout(() => send({ type: 'start' }), 300); }
     const tooMany = g.players && players.length > g.players;
     box.innerHTML = `<div class="chosen" style="--c:${g.color}"><img src="${art(g)}" alt="">
       <div><span class="tag">${esc(g.systemName)}</span>${g.year ? ` <span class="tag">${g.year}</span>` : ''}${g.genre ? ` <span class="tag">${esc(g.genre)}</span>` : ''}${g.players ? ` <span class="tag mp">1–${g.players} players</span>` : ''}
