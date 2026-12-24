@@ -463,3 +463,6 @@ html.keys body * { cursor: none !important; }
 
 /* a list row's name keeps room to read; its buttons go to the next line instead */
 .li .grow { flex: 1 1 260px; }
+.tvpick { z-index: 200; }
+html.tv .modal.tvpick .card { padding-bottom: 22px; display: flex; flex-direction: column; gap: 8px; }
+.tvpick .btn { flex: none; justify-content: flex-start; width: 100%; }

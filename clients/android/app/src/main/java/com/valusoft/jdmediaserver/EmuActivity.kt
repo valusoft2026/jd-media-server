@@ -16,6 +16,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -33,6 +34,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -200,6 +202,10 @@ class EmuActivity : ComponentActivity() {
     }
     private fun begin() {
         lifecycleScope.launch(Dispatchers.IO) { try { http.newCall(Request.Builder().url("$base/api/arcade/games/$id/played").post(ByteArray(0).toRequestBody(null)).build()).execute().close() } catch (e: Exception) {} }
+        lifecycleScope.launch {                                       // cheats you left on last time
+            withContext(Dispatchers.IO) { try { cheatsFrom("?saved=1") } catch (e: Exception) { Log.w(TAG, "cheats", e) } }
+            if (cheatOn.isNotEmpty()) { applyCheats(); say(if (cheatOn.size == 1) "1 cheat on" else "${cheatOn.size} cheats on") }
+        }
         if (req.optBoolean("resume")) lifecycleScope.launch { if (!restore()) say("That save was made in the web player, so the game starts fresh") }
     }
 
@@ -281,6 +287,7 @@ class EmuActivity : ComponentActivity() {
         val down = e.action == KeyEvent.ACTION_DOWN; val first = down && e.repeatCount == 0; val pad = isPad(e.device)
         val k = if (e.keyCode == KeyEvent.KEYCODE_BACK && MainActivity.backIsB(e.device)) KeyEvent.KEYCODE_BUTTON_B else e.keyCode       // a controller whose B says "Back"
         if (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN || k == KeyEvent.KEYCODE_VOLUME_MUTE) return super.dispatchKeyEvent(e)
+        if (cheats.visibility == View.VISIBLE) return cheatKey(k, e, down, first)
         if (menu.visibility == View.VISIBLE) {
             when (k) {
                 KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_MODE, KeyEvent.KEYCODE_MENU -> { if (first) closeMenu(); return true }
@@ -320,6 +327,7 @@ class EmuActivity : ComponentActivity() {
         return true
     }
     override fun dispatchGenericMotionEvent(e: MotionEvent): Boolean {
+        if (cheats.visibility == View.VISIBLE) return cheatStick(e)
         if (menu.visibility == View.VISIBLE || !ready || e.source and InputDevice.SOURCE_JOYSTICK != InputDevice.SOURCE_JOYSTICK) return super.dispatchGenericMotionEvent(e)
         val v = view ?: return true; val p = port(e.device)
         var hx = e.getAxisValue(MotionEvent.AXIS_HAT_X); var hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y)
@@ -350,10 +358,12 @@ class EmuActivity : ComponentActivity() {
         item("Resume") { closeMenu() }
         item("Save") { lifecycleScope.launch { val ok = save(); say(if (ok) "Saved" else "This game can’t be saved here"); closeMenu() } }
         item("Load last save") { lifecycleScope.launch { say(if (restore()) "Loaded" else "No save for this game yet"); closeMenu() } }
-        item("Restart game") { view?.reset(); closeMenu() }
+        item("Cheats") { openCheats(false) }
+        item("Restart game") { restart() }
         item("Save and quit") { quit(true) }
         item("Quit without saving") { quit(false) }
         root.addView(menu, FrameLayout.LayoutParams(-1, -1))
+        buildCheats()
         setContentView(root)
         @Suppress("DEPRECATION")
         root.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
@@ -381,4 +391,137 @@ class EmuActivity : ComponentActivity() {
         view?.let { it.renderMode = android.opengl.GLSurfaceView.RENDERMODE_CONTINUOUSLY; it.audioEnabled = true }
     }
     private fun say(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+
+    // ---------- cheats: found online by your JD server, saved there with the game, switched on here ----------
+    private class Cheat(val key: String, val desc: String, val code: String)
+    private var cheatList = listOf<Cheat>()
+    private val cheatOn = LinkedHashSet<String>()
+    private var cheatsGot = false
+    private lateinit var cheats: LinearLayout
+    private lateinit var cheatInfo: TextView
+    private lateinit var cheatRows: LinearLayout
+    private lateinit var cheatScroll: ScrollView
+    private lateinit var cheatButtons: LinearLayout
+    private var cheatSave: Runnable? = null
+
+    private fun cheatsFrom(how: String): JSONObject {
+        val c = http.newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build()
+        val j = c.newCall(Request.Builder().url("$base/api/arcade/cheats/$id$how").build()).execute().use { r -> if (!r.isSuccessful) throw IOException("HTTP ${r.code}"); JSONObject(r.body!!.string()) }
+        val l = j.getJSONArray("cheats"); val on = j.getJSONArray("enabled")
+        val list = (0 until l.length()).map { l.getJSONObject(it).let { x -> Cheat(x.getString("key"), x.getString("desc"), x.getString("code")) } }
+        val keys = (0 until on.length()).map { on.getString(it) }
+        runOnUiThread { cheatList = list; cheatOn.clear(); cheatOn.addAll(keys) }
+        return j
+    }
+    private fun applyCheats() {
+        val v = view ?: return; if (!ready) return
+        val codes = cheatList.filter { it.key in cheatOn }.map { it.code }
+        v.queueEvent { try { LibretroDroid.resetCheat(); codes.forEachIndexed { i, c -> LibretroDroid.setCheat(i, true, c) }; Log.i(TAG, "cheats on: ${codes.size}") } catch (e: Exception) { Log.w(TAG, "cheats", e) } }
+    }
+    private fun cheatsChanged() {
+        applyCheats(); cheatCount()
+        val body = JSONObject().put("enabled", JSONArray(cheatOn.toList())).toString()
+        cheatSave?.let { root.removeCallbacks(it) }
+        cheatSave = Runnable { lifecycleScope.launch(Dispatchers.IO) { try { http.newCall(Request.Builder().url("$base/api/arcade/cheats/$id/enabled").put(body.toRequestBody("application/json".toMediaType())).build()).execute().close() } catch (e: Exception) { Log.w(TAG, "cheats not saved", e) } } }.also { root.postDelayed(it, 250) }
+    }
+    private fun restart() { view?.reset(); applyCheats(); closeMenu() }
+    private fun cheatCount() { cheatInfo.text = (if (cheatOn.isEmpty()) "" else "${cheatOn.size} on  ·  ") + "${cheatList.size} for this game" }
+
+    private fun look(v: TextView, on: Boolean) {
+        fun box(c: Int) = GradientDrawable().apply { setColor(c); cornerRadius = dp(8).toFloat() }
+        v.background = StateListDrawable().apply { addState(intArrayOf(android.R.attr.state_focused), box(Color.WHITE)); addState(intArrayOf(), box(if (on) 0x552ECC71 else 0x26FFFFFF)) }
+        v.setTextColor(android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_focused), intArrayOf()), intArrayOf(Color.BLACK, Color.WHITE)))
+    }
+    private fun buildCheats() {
+        cheats = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(0xF2000000.toInt()); setPadding(dp(56), dp(28), dp(56), dp(24)); visibility = View.GONE }
+        val top = LinearLayout(this).apply { gravity = Gravity.BOTTOM }
+        top.addView(text(26f, Color.WHITE, true).apply { text = "Cheats" })
+        cheatInfo = text(16f, 0xFFA3ACBB.toInt(), false).apply { setPadding(dp(16), 0, 0, dp(4)) }
+        top.addView(cheatInfo); cheats.addView(top)
+        cheatRows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        cheatScroll = ScrollView(this).apply { isFocusable = false; isVerticalScrollBarEnabled = true; addView(cheatRows) }
+        cheats.addView(cheatScroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(12); bottomMargin = dp(12) })
+        cheatButtons = LinearLayout(this)
+        fun b(label: String, go: () -> Unit) = cheatButtons.addView(text(16f, Color.WHITE, true).apply { text = label; isFocusable = true; isClickable = true; setPadding(dp(8), dp(12), dp(8), dp(12)); look(this, false); setOnClickListener { go() } }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+        b("Resume") { closeCheats(); closeMenu() }
+        b("Restart with cheats") { closeCheats(); restart() }
+        b("Turn all off") { cheatOn.clear(); drawCheats(); cheatsChanged() }
+        b("Look online again") { openCheats(true) }
+        b("Back") { closeCheats() }
+        cheats.addView(cheatButtons)
+        root.addView(cheats, FrameLayout.LayoutParams(-1, -1))
+    }
+    private fun note(s: String) { cheatInfo.text = ""; cheatRows.removeAllViews(); cheatRows.addView(text(18f, Color.WHITE, false).apply { text = s; gravity = Gravity.START; setPadding(0, dp(16), 0, 0) }) }
+    private fun drawCheats() {
+        cheatRows.removeAllViews()
+        for (c in cheatList.take(600)) {
+            val t = text(18f, Color.WHITE, false)
+            fun show() { val on = c.key in cheatOn; t.text = (if (on) "\u2611   " else "\u2610   ") + c.desc; t.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT; look(t, on) }
+            t.gravity = Gravity.START; t.isFocusable = true; t.isClickable = true; t.setPadding(dp(16), dp(10), dp(16), dp(10)); show()
+            t.setOnClickListener { if (!cheatOn.remove(c.key)) cheatOn.add(c.key); show(); cheatsChanged() }
+            cheatRows.addView(t, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
+        }
+        cheatCount()
+    }
+    private fun openCheats(fresh: Boolean) {
+        cheats.visibility = View.VISIBLE; menu.visibility = View.GONE
+        if (cheatsGot && !fresh) { drawCheats(); cheatRows.getChildAt(0)?.requestFocus(); return }
+        note("Looking for cheats for this game…"); cheatButtons.getChildAt(0).requestFocus()
+        lifecycleScope.launch {
+            val j = withContext(Dispatchers.IO) { try { cheatsFrom(if (fresh) "?fresh=1" else "") } catch (e: Exception) { Log.w(TAG, "cheats", e); null } }
+            if (cheats.visibility != View.VISIBLE) return@launch
+            cheatsGot = j != null && cheatList.isNotEmpty()
+            Log.i(TAG, "cheats found: ${cheatList.size}")
+            if (cheatsGot) { drawCheats(); applyCheats(); cheatScroll.scrollTo(0, 0); cheatRows.getChildAt(0)?.requestFocus(); if (fresh) say(if (j!!.optBoolean("offline")) "Couldn’t get online, so this is the saved list" else "${cheatList.size} cheats, saved with this game") }
+            else note(if (j == null) "Couldn’t reach your JD server." else if (j.optBoolean("offline") || j.optString("source") == "offline") "Your JD server couldn’t get online to look for cheats. Try again in a moment." else "No cheats found for this game. You can add your own codes with Cheats on the game’s page.")
+        }
+    }
+    private fun closeCheats() {
+        if (cheats.visibility != View.VISIBLE) return
+        cheats.visibility = View.GONE; menu.visibility = View.VISIBLE; stick = 0
+        (1 until menu.childCount).map { menu.getChildAt(it) as TextView }.firstOrNull { it.text == "Cheats" }?.requestFocus()
+    }
+    private fun cheatKey(k: Int, e: KeyEvent, down: Boolean, first: Boolean): Boolean {
+        when (k) {
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_MODE, KeyEvent.KEYCODE_MENU -> if (first) closeCheats()
+            KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> if (first) currentFocus?.performClick()
+            KeyEvent.KEYCODE_BUTTON_START -> if (first) { closeCheats(); closeMenu() }
+            KeyEvent.KEYCODE_DPAD_UP -> if (down) cheatMove(0, -1)
+            KeyEvent.KEYCODE_DPAD_DOWN -> if (down) cheatMove(0, 1)
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (down) cheatMove(-1, 0)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (down) cheatMove(1, 0)
+        }
+        return true
+    }
+    /** Up/Down walk the list; Right goes straight to the buttons, so nobody has to scroll past 200 cheats to press Resume. */
+    private fun cheatMove(x: Int, y: Int) {
+        val f = currentFocus; val row = if (f == null) -1 else cheatRows.indexOfChild(f); val btn = if (f == null) -1 else cheatButtons.indexOfChild(f)
+        val rows = if (cheatRows.childCount > 0 && cheatRows.getChildAt(0).isFocusable) cheatRows.childCount else 0
+        val to: View? = when {
+            row >= 0 && x > 0 -> cheatButtons.getChildAt(0)
+            row >= 0 && y != 0 -> if (row + y >= rows) cheatButtons.getChildAt(0) else cheatRows.getChildAt(maxOf(0, row + y))
+            btn >= 0 && x != 0 -> if (btn + x < 0 && rows > 0) cheatRows.getChildAt(lastRow.coerceIn(0, rows - 1)) else cheatButtons.getChildAt((btn + x).coerceIn(0, cheatButtons.childCount - 1))
+            btn >= 0 && y < 0 && rows > 0 -> cheatRows.getChildAt(lastRow.coerceIn(0, rows - 1))
+            btn >= 0 || row >= 0 -> null
+            else -> if (rows > 0) cheatRows.getChildAt(0) else cheatButtons.getChildAt(0)
+        }
+        if (row >= 0) lastRow = row
+        to?.requestFocus()
+    }
+    private var lastRow = 0
+    private var stick = 0
+    private var stickRun: Runnable? = null
+    private fun cheatStick(e: MotionEvent): Boolean {
+        if (e.source and InputDevice.SOURCE_JOYSTICK != InputDevice.SOURCE_JOYSTICK) return super.dispatchGenericMotionEvent(e)
+        fun ax(a: Int, b: Int): Int { val v = e.getAxisValue(a).let { if (abs(it) > .5f) it else e.getAxisValue(b) }; return if (v > .5f) 1 else if (v < -.5f) -1 else 0 }
+        val x = ax(MotionEvent.AXIS_HAT_X, MotionEvent.AXIS_X); val y = ax(MotionEvent.AXIS_HAT_Y, MotionEvent.AXIS_Y)
+        val now = if (y != 0) y * 2 else x
+        if (now == stick) return true
+        stick = now; stickRun?.let { root.removeCallbacks(it) }; stickRun = null
+        if (now == 0) return true
+        fun go() = if (abs(now) == 2) cheatMove(0, now / 2) else cheatMove(now, 0)
+        go()
+        stickRun = object : Runnable { override fun run() { if (stick == now && cheats.visibility == View.VISIBLE && abs(now) == 2) { go(); root.postDelayed(this, 90) } } }.also { root.postDelayed(it, 400) }
+        return true
+    }
 }

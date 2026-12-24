@@ -217,6 +217,7 @@ public class MainActivity extends Activity {
             });
             return true;
         }
+        if (!game && e.getRepeatCount() > 0 && (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_BUTTON_A)) return true;      // OK held down is one press, not a stream of them
         if (k == KeyEvent.KEYCODE_MENU && e.getAction() == KeyEvent.ACTION_UP && e.isLongPress()) { setup(""); return true; }
         return super.dispatchKeyEvent(e);
     }
@@ -242,6 +243,8 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void playLive(String json) { play(json); }
         @JavascriptInterface public String gameSystems() { return EmuActivity.systems(); }
         @JavascriptInterface public void playGame(String json) { open(json, EmuActivity.class); }
+        /** A text box was opened with a controller: bring up the keyboard. */
+        @JavascriptInterface public void keyboard() { runOnUiThread(() -> { web.requestFocus(); android.view.inputmethod.InputMethodManager m = (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE); if (m != null) m.showSoftInput(web, 0); }); }
         @JavascriptInterface public void changeServer() { setup(""); }
     }
 
@@ -455,7 +458,9 @@ public class MainActivity extends Activity {
     @Override protected void onResume() { super.onResume(); handedOff = false; web.onResume(); web.resumeTimers(); immersive();
         if (playerDone != null) { String j = playerDone; playerDone = null; web.evaluateJavascript("window.JDMedia&&JDMedia.nativeDone&&JDMedia.nativeDone(" + j + ")", null); web.requestFocus(); }
     }
-    @Override protected void onPause() { web.onPause(); super.onPause(); }
+    /** The page lost or got back the controller: whatever was held down doesn't count any more. */
+    private void letGo() { if (web != null) web.evaluateJavascript("window.dispatchEvent(new Event('blur'))", null); }
+    @Override protected void onPause() { letGo(); web.onPause(); super.onPause(); }
     /** Home button / switching away closes JD completely (no music, games or streams left running in the background),
      *  except when JD itself opened another app (Netflix etc.), so Back returns to JD. */
     @Override protected void onStop() {

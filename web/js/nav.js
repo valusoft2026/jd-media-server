@@ -123,11 +123,49 @@
   const typing = () => { const t = document.activeElement; return t && (t.tagName === 'INPUT' && t.type !== 'checkbox' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA'); };
   const fire = (name) => document.dispatchEvent(new CustomEvent('nav:' + name));
 
+  // ---- one press = one step ----
+  // While a page is busy a TV box keeps every press in a line and then runs them all at once; a held OK repeats and
+  // presses whatever comes up next; and one controller press can arrive twice (as a key and as a controller button).
+  let ageBase = Infinity, pageAt = -1e9, keyAt = {}, padAt = {};
+  window.addEventListener('hashchange', () => { pageAt = performance.now(); });
+  function stale(e) {
+    const age = performance.now() - e.timeStamp;
+    if (!isFinite(age)) return false;
+    ageBase = Math.min(ageBase, age);                       // boxes whose two clocks differ: only the extra wait counts
+    return age - ageBase > (e.repeat ? 150 : 600);
+  }
+  const PRESS = { Enter: 'a', ' ': 'a', ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
+  const textBox = (t) => t && (t.tagName === 'TEXTAREA' || t.isContentEditable || t.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|range|file|color)$/.test(t.type));
+  document.addEventListener('keydown', (e) => {
+    const n = PRESS[e.key]; if (!n || !e.isTrusted || textBox(e.target) || (window.JDGameOn && window.JDGameOn() && !document.getElementById('modal'))) return;
+    const now = performance.now(), drop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (stale(e)) return drop();
+    if (now - (padAt[n] || -1e9) < 90 && !e.repeat) return drop();
+    if (n === 'a' && isTV() && (e.repeat || now - pageAt < 200)) return drop();
+    if (!e.repeat) { keyAt[n] = now; stopRepeat(); }
+    if (n === 'a' && isTV() && e.target.tagName === 'SELECT') { drop(); pick(e.target); }
+  }, true);
+
+  // A drop-down list as big buttons: a controller can't open the browser's own one, and a remote gets stuck in it
+  function pick(sel) {
+    if (sel.disabled || document.querySelector('.tvpick')) return;
+    const under = document.getElementById('modal'); if (under) under.id = 'modal-under';
+    const m = document.createElement('div'); m.id = 'modal'; m.className = 'modal tvpick';
+    const card = document.createElement('div'); card.className = 'card'; m.append(card);
+    [...sel.options].forEach((o, i) => { if (o.disabled || o.hidden) return; const b = document.createElement('button'); b.className = 'btn nav' + (i === sel.selectedIndex ? ' primary' : ''); b.textContent = o.textContent; b.onclick = () => { close(); if (sel.selectedIndex !== i) { sel.selectedIndex = i; sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); } }; card.append(b); });
+    const back = (e) => { e.stopImmediatePropagation(); e.preventDefault(); close(); };
+    const close = () => { document.removeEventListener('nav:back', back, true); m.remove(); if (under) under.id = 'modal'; if (sel.isConnected) sel.focus({ preventScroll: true }); };
+    document.addEventListener('nav:back', back, true);
+    m.onclick = (e) => { if (e.target === m) close(); };
+    document.body.append(m);
+    const f = card.querySelector('.primary') || card.querySelector('button'); if (f) { f.focus(); f.scrollIntoView({ block: 'center' }); }
+  }
+
   document.addEventListener('keydown', (e) => {
     const map = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
     if (map[e.key]) {
       if (e.defaultPrevented) return;
-      if (typing() && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
+      if (typing() && !(isTV() && e.target.tagName === 'SELECT') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
       if (document.dispatchEvent(new CustomEvent('nav:dir', { detail: map[e.key], cancelable: true })) === false) { e.preventDefault(); return; }
       e.preventDefault(); move(map[e.key]);
     } else if (e.key === 'Escape' && !typing()) { fire('back'); }
@@ -145,38 +183,63 @@
   });
 
   // ---- game controllers ----
-  const held = {};
-  const REPEAT_DELAY = 380, REPEAT_RATE = 110;
-  function press(name, on, now) {
-    const h = held[name];
-    if (!on) { delete held[name]; return false; }
-    if (!h) { held[name] = { t: now, last: now }; return true; }
-    if (['up', 'down', 'left', 'right'].includes(name) && now - h.t > REPEAT_DELAY && now - h.last > REPEAT_RATE) { h.last = now; return true; }
+  // Each controller's buttons are followed on their own. A button only counts after it has been seen let go: a release
+  // can get lost (a game opens over the page, the controller falls asleep) and would otherwise press forever.
+  const DIRS = ['up', 'down', 'left', 'right'], REPEAT_DELAY = 380, REPEAT_RATE = 110, REPEAT_MAX = 8000;
+  let pads0 = new Map(), lastLoop = 0;
+  const stopRepeat = () => { for (const h of pads0.values()) for (const d of DIRS) if (h[d]) h[d].dead = true; };
+  const letGo = () => { for (const h of pads0.values()) h.wait = true; };                 // everything must be released first
+  for (const [t, ev] of [[window, 'blur'], [window, 'focus'], [window, 'pageshow'], [document, 'visibilitychange']]) t.addEventListener(ev, letGo);
+  function press(h, name, on, now) {
+    const x = h[name];
+    if (!on) { delete h[name]; return false; }
+    if (!x) { h[name] = { t: now, last: now }; return true; }
+    if (!x.dead && DIRS.includes(name) && now - x.t > REPEAT_DELAY && now - x.last > REPEAT_RATE) {
+      if (now - x.t > REPEAT_MAX) { x.dead = true; return false; }
+      x.last = now; return true;
+    }
     return false;
   }
   function loop(now) {
-    const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
+    const all = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
     // while a game is on, the controller belongs to the game (not to the buttons behind it)
     const game = window.JDGameOn && window.JDGameOn() && !document.getElementById('modal');
-    if (game) for (const k of ['a', 'b', 'y', 'lb', 'rb', 'start', 'home']) held[k] = held[k] || { t: now, last: now };
-    if (!game && pads.length && document.visibilityState === 'visible') {
-      const b = (i) => pads.some((p) => p.buttons[i] && p.buttons[i].pressed);
-      const ax = (i, s) => pads.some((p) => (p.axes[i] || 0) * s > 0.6);
+    if (now - lastLoop > 700) letGo();                      // the page was asleep or stuck: what the controller did meanwhile is old news
+    lastLoop = now;
+    for (const k of pads0.keys()) if (!all.some((p) => p.index + p.id === k)) pads0.delete(k);
+    const fired = new Set();
+    if (document.visibilityState === 'visible') for (const p of all) {
+      const key = p.index + p.id, fresh = !pads0.has(key), h = pads0.get(key) || {};
+      pads0.set(key, h);
+      const b = (i) => !!(p.buttons[i] && p.buttons[i].pressed);
+      const ax = (i, s, n) => (p.axes[i] || 0) * s > (h[n] ? 0.4 : 0.6);     // a worn stick hovering around the edge doesn't flicker
       const st = {
-        up: b(12) || ax(1, -1), down: b(13) || ax(1, 1), left: b(14) || ax(0, -1), right: b(15) || ax(0, 1),
+        up: b(12) || ax(1, -1, 'up'), down: b(13) || ax(1, 1, 'down'), left: b(14) || ax(0, -1, 'left'), right: b(15) || ax(0, 1, 'right'),
         a: b(0), b: b(1), y: b(3), lb: b(4), rb: b(5), start: b(9), home: b(16) || (b(8) && b(9))
       };
-      for (const d of ['up', 'down', 'left', 'right']) if (press(d, st[d], now)) {
-        if (document.dispatchEvent(new CustomEvent('nav:dir', { detail: d, cancelable: true }))) move(d);
+      const names = Object.keys(st);
+      if (fresh && !(performance.now() - p.timestamp < 400)) h.wait = true;       // held since before this page opened
+      if (h.wait || game) { for (const n of names) if (st[n]) h[n] = { t: now, last: now, dead: true }; else delete h[n]; h.wait = false; continue; }
+      for (const n of names) {
+        const isNew = st[n] && !h[n];
+        if (isNew) stopRepeat();                             // any new press ends a direction that was still running
+        if (press(h, n, st[n], now) && !(isNew && performance.now() - (keyAt[n] || -1e9) < 90)) { fired.add(n); if (isNew) padAt[n] = performance.now(); }
       }
-      if (press('a', st.a, now)) { const el = document.activeElement; if (el && el !== document.body) el.click(); else move('down'); }
-      if (press('b', st.b, now)) fire('back');
-      if (press('y', st.y, now)) fire('favorite');
-      if (press('lb', st.lb, now)) fire('prev');
-      if (press('rb', st.rb, now)) fire('next');
-      if (press('home', st.home, now)) fire('home');
-      else if (press('start', st.start && !b(8), now)) fire('start');
+      if (fired.has('home') || b(8)) fired.delete('start');
     }
+    for (const d of DIRS) if (fired.has(d)) { if (document.dispatchEvent(new CustomEvent('nav:dir', { detail: d, cancelable: true }))) move(d); break; }
+    if (fired.has('a') && now - pageAt > 200) {
+      const el = document.activeElement;
+      if (!el || el === document.body) move('down');
+      else if (el.tagName === 'SELECT') pick(el);
+      else { el.click(); if (textBox(el) && window.JDNative && window.JDNative.keyboard) window.JDNative.keyboard(); }
+    }
+    if (fired.has('b')) fire('back');
+    if (fired.has('y')) fire('favorite');
+    if (fired.has('lb')) fire('prev');
+    if (fired.has('rb')) fire('next');
+    if (fired.has('home')) fire('home');
+    else if (fired.has('start')) fire('start');
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
