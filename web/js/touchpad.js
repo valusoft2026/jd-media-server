@@ -28,7 +28,7 @@
     pce: { f: two('II', 'I'), m: [[2, 'SELECT'], [3, 'RUN']] }, ngp: { f: two('A', 'B'), m: [[3, 'OPTION']] }, ws: { f: two('B', 'A'), m: [[3, 'START']], r: 3 / 2 },
     lynx: { f: two('B', 'A'), m: [[10, 'OPT 1'], [11, 'OPT 2'], [3, 'START']], r: 8 / 5 }, jaguar: { f: three([[1, 'C'], [0, 'B'], [8, 'A']]), m: [[3, 'OPTION'], [2, 'PAUSE']] },
     '3do': { f: three([[1, 'A'], [0, 'B'], [8, 'C']]), m: [[2, 'X'], [3, 'PLAY']], sh: [[10, 'L']], sr: [[11, 'R']] },
-    atari2600: { f: [[0, 'FIRE', .2, .2, .6]], m: SS.map(([i, n]) => [i, i === 3 ? 'RESET' : n]) }, atari5200: { f: two('2', '1', 8, 0), m: [[2, 'PAUSE'], [3, 'START']] }, atari7800: { f: two('1', '2'), m: [[2, 'SELECT'], [3, 'PAUSE'], [9, 'RESET']] },
+    atari2600: { f: [[0, 'FIRE', .2, .2, .6]], m: [[2, 'SELECT'], [3, 'RESET']] }, atari5200: { f: two('2', '1', 8, 0), m: [[2, 'PAUSE'], [3, 'START']] }, atari7800: { f: two('1', '2'), m: [[2, 'SELECT'], [3, 'PAUSE'], [9, 'RESET']] },
     coleco: { f: two('R', 'L'), m: [[9, '1'], [1, '2'], [11, '3'], [10, '4']] }
   };
   Object.assign(T, { sega32x: T.segaMD, segaCD: T.segaMD, mame: T.arcade });
@@ -52,7 +52,7 @@
       const up = innerHeight > innerWidth; box.classList.toggle('p', up); box.classList.toggle('l', !up); D.classList.toggle('jdt-p', up && !box.hidden);
       const vw = innerWidth, vh = innerHeight, g = Math.round(Math.min(vw / (L.r || 4 / 3), vh * (L.r < 1 ? .56 : .5)));
       D.style.setProperty('--jdt-game', `${g}px`);
-      if (up) box.style.setProperty('--s', `${Math.round(Math.min(vw * .44, 230, Math.max(120, vh - g - 128)))}px`); else box.style.removeProperty('--s');
+      if (up) box.style.setProperty('--s', `${Math.round(Math.min(vw * .44, 230, Math.max(120, vh - g - 158)))}px`); else box.style.removeProperty('--s');
       box.innerHTML = `<div class="shell">
         ${L.sh ? `<div class="z sh shl">${L.sh.map(([i, n]) => key(i, n)).join('')}</div>` : ''}${L.sr ? `<div class="z sh shr">${L.sr.map(([i, n]) => key(i, n)).join('')}</div>` : ''}
         <div class="z L">${L.stick ? `<b class="k tg" data-tg="l">${left === 'st' ? '✛' : '◉'}</b>` : ''}${left === 'st' ? stick(16) : dirs()}</div>

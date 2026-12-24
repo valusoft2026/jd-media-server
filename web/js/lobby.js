@@ -144,7 +144,7 @@
   const SHELF_MAX = 30;
   const boxHtml = (g, v) => `<button class="box nav${v.focus === g.id ? ' hostfocus' : ''}" data-id="${g.id}" style="--c:${(L.systems.find((s) => s.id === g.system) || {}).color}" aria-label="${esc(g.title)}">
         <div class="art"><img loading="lazy" src="${art(g)}" alt=""></div>${g.players >= 2 ? `<span class="badge">${g.players}P</span>` : ''}<span class="lbl">${esc(g.title)}</span></button>`;
-  const shelf = (title, list, v) => list.length ? `<section class="shelf"><div class="shelf-h"><h2>${esc(title)}</h2><span class="pill">${list.length}</span></div>
+  const shelf = (title, list, v, all) => list.length ? `<section class="shelf"><div class="shelf-h"><h2>${esc(title)}</h2><span class="pill">${list.length}</span>${all && list.length > SHELF_MAX && isHost() ? `<button class="seeall nav" data-pl="${all}">See all</button>` : ''}</div>
       <div class="shelf-wrap"><div class="shelf-row">${list.slice(0, SHELF_MAX).map((g) => boxHtml(g, v)).join('')}</div></div></section>` : '';
   async function renderPicker() {
     const sys = L.systems.slice().sort((a, b) => (a.year || 0) - (b.year || 0));
@@ -182,7 +182,7 @@
       const cats = {};
       for (const g of list) (cats[g.category || 'Other'] = cats[g.category || 'Other'] || []).push(g);
       const catRows = Object.entries(cats).filter(([k]) => k !== 'Other').sort((a, b) => b[1].length - a[1].length);
-      body = shelf('2 players', multi(2), v) + shelf('3 players', multi(3), v) + shelf('4+ players', multi(4), v) +
+      body = shelf('2 players', multi(2), v, 2) + shelf('3 players', multi(3), v, 3) + shelf('4+ players', multi(4), v, 4) +
         catRows.map(([k, l]) => shelf(k, l, v)).join('') +
         `<div class="section-h"><h2>All ${esc(cur ? cur.name : '')} games A–Z</h2><span class="muted">${list.length}</span></div><div class="lgrid">${list.slice(0, 300).map((g) => boxHtml(g, v)).join('') || '<div class="tip">No games yet.</div>'}</div>`;
     }
@@ -200,7 +200,7 @@
     $$('.box', pbody).forEach((b) => {
       const id = Number(b.dataset.id);
       const focusIt = () => { if (L.room.view.focus === id) return; L.room.view.focus = id; send({ type: 'view', view: L.room.view }); };
-      b.addEventListener('focus', focusIt); b.addEventListener('mouseenter', focusIt);
+      b.addEventListener('focus', focusIt); if (matchMedia('(hover: hover)').matches) b.addEventListener('mouseenter', focusIt);      // on a phone this would eat the first tap
       b.addEventListener('click', () => { if (!isHost()) { send({ type: 'vote', gameId: id, on: true }); return toast('Voted — the host sees the votes'); } if (L.room.playing) return toast('Finish the current game first'); send({ type: 'select', gameId: id }); window.scrollTo({ top: 0, behavior: 'smooth' }); });
     });
   }

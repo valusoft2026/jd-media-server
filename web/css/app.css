@@ -448,3 +448,15 @@ html.keys body * { cursor: none !important; }
 /* full screen done by the page itself, where the browser offers nothing better */
 .jdfill { position: fixed !important; inset: 0 !important; width: 100vw !important; height: 100dvh !important; max-width: none !important; border-radius: 0 !important; z-index: 9999 !important; aspect-ratio: auto !important; background: #000; }
 .jdfill-x { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); z-index: 5; width: 44px; height: 44px; border: 0; border-radius: 50%; color: #fff; background: rgba(0,0,0,.6); font-size: 18px; }
+
+/* phones: a page never slides sideways, only its rows do; and boxes don't jump under a finger */
+@media (max-width: 760px) { html:not(.tv), html:not(.tv) body { overflow-x: clip; } }
+@media (hover: none) and (pointer: coarse) {
+  html:not(.tv) .box:is(:hover, :focus-visible) { transform: none; } html:not(.tv) .box .lbl { opacity: 1; }
+  html:not(.tv) #picker .shelf .box.hostfocus { transform: none; }
+  html:not(.tv) .shelf-row { scroll-behavior: auto; -webkit-overflow-scrolling: touch; }
+}
+.seeall { border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; font-size: calc(14px * var(--fs, 1)); padding: 8px 4px; margin-left: auto; cursor: pointer; }
+
+@media (max-width: 760px) { html:not(.tv) :is(.field, .actions, .li, .panel) > * { max-width: 100%; } html:not(.tv) .field { flex-wrap: wrap; } html:not(.tv) select.inp { max-width: 100%; min-width: 0; } }
+.box .lbl { line-height: 1.35; }

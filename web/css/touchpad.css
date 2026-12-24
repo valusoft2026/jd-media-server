@@ -57,3 +57,9 @@ html.jdt-want .gamelayer .ghud { flex-wrap: wrap; opacity: 0; pointer-events: no
 .jdt.l .dp .v, .jdt.l .dp .h { background: linear-gradient(160deg, rgba(255,255,255,.2), rgba(255,255,255,.08)), rgba(10,14,24,.34); } .jdt.l .st { background: radial-gradient(circle, rgba(10,14,24,.2) 40%, rgba(10,14,24,.45)); }
 .jdt.l .jtop, .jdt.l .mid { opacity: 1; }
 html.jdt-on .ejs_virtualGamepad_open { display: none !important; }
+
+/* Start and Select: big, bright, and away from the bottom edge, where an iPhone's address bar can sit on top */
+.jdt .sm { height: 40px; min-width: 84px; font-size: 13px; }
+.jdt.p .mid { bottom: calc(46px + env(safe-area-inset-bottom)); } .jdt.p .L, .jdt.p .R { top: calc(50% - 8px); }
+.jdt.p .mid .k { background: linear-gradient(160deg, #fff, #cfd3dc); color: #14161c; text-shadow: none; border-color: rgba(0,0,0,.3); } .jdt.p .mid .k.on { background: #fff; filter: brightness(.8); }
+.jdt.l .mid { bottom: auto; top: 6px; left: calc(50% + 34px); transform: none; } .jdt.l .jtop { left: auto; right: calc(50% - 24px); transform: none; }
