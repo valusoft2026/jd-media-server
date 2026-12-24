@@ -87,7 +87,7 @@
         ${admin ? `<div class="field"><button class="btn small nav" id="mScanB">Scan now</button></div>` : ''}</div>
     </div>`;
 
-    const re = () => JD.settingsPage(tab);
+    const again = () => JD.settingsPage(tab), re = () => { window.JDSpine?.refresh(); return again(); };      // the menu follows what was just added or removed
     if ($('#tmdbS')) $('#tmdbS').onclick = async () => { try { await api('/api/media/settings', { method: 'PUT', body: JSON.stringify({ tmdbKey: $('#tmdbK').value.trim() }) }); toast('TMDB key saved — fetching posters and info'); re(); } catch (e) { toast(esc(e.message), 8000); } };
     if ($('#tmdbR')) $('#tmdbR').onclick = async () => { await api('/api/media/rescrape', { method: 'POST', body: JSON.stringify({ all: true }) }); toast('Refreshing all info…'); };
     if ($('#newLib')) $('#newLib').onclick = () => newLibrary(photos, re);
@@ -102,10 +102,10 @@
     if ($('#mScanB')) $('#mScanB').onclick = async () => { await api('/api/media/scan', { method: 'POST' }); toast('Scanning…'); setTimeout(re, 1500); };
     if ($('#mfCh')) $('#mfCh').onclick = () => folderBrowser('Where should copies go?', 'Pick a folder with plenty of space.', async (p) => { await api('/api/media/settings', { method: 'PUT', body: JSON.stringify({ mediaFolder: p }) }); re(); });
     if ($('#imOn')) {
-      $('#imOn').onchange = async (e) => { $('#imF').hidden = !e.target.checked; if (!e.target.checked) { await api('/api/immich/settings', { method: 'PUT', body: JSON.stringify({ enabled: false }) }); toast('Immich hidden'); } };
+      $('#imOn').onchange = async (e) => { $('#imF').hidden = !e.target.checked; if (!e.target.checked) { await api('/api/immich/settings', { method: 'PUT', body: JSON.stringify({ enabled: false }) }); toast('Immich hidden'); window.JDSpine?.refresh(); } };
       $('#imS').onclick = async () => { try { const r = await api('/api/immich/settings', { method: 'PUT', body: JSON.stringify({ enabled: true, url: $('#imU').value, key: $('#imK').value }) }); toast(`Connected to Immich${r.user ? ' as ' + esc(r.user) : ''}`); re(); } catch (e) { toast(esc(e.message), 9000); } };
     }
-    if (scan.running || scan.copy?.running) setTimeout(() => { if (location.hash.includes(`/settings/${tab}`)) re(); }, 4000);
+    if (scan.running || scan.copy?.running) setTimeout(() => { if (location.hash.includes(`/settings/${tab}`)) again(); }, 4000);
   }
 
   function newLibrary(photos, done) {

@@ -184,10 +184,9 @@ let JD_THEMES = [];
         return { html: `<div class="section-h" style="margin-top:0"><h2>${esc(title)}</h2></div><div class="mscroll">${list.slice(0, 16).map((x) => (wideish ? C.wide(x, { play: true }) : C.poster(x))).join('')}</div>`, bg: list.find((x) => x.backdrop)?.backdrop || list[0].thumb || '', media: true };
       }
       if (id === 'photos') {
-        const t = await api('/api/photos/timeline?limit=24').catch(() => null);
-        const ph = t && t.photos || [];
+        const ph = await homePhotos(24);
         if (!ph.length) return { html: '' };
-        return { html: `<div class="section-h" style="margin-top:0"><h2>Recent photos</h2></div><div class="mscroll homephotos">${ph.map((p) => `<a class="hph nav" href="#/photos"><img loading="lazy" src="/api/photos/${p.id}/thumb" alt=""></a>`).join('')}</div>`, bg: `/api/photos/${ph[0].id}/view` };
+        return { html: `<div class="section-h" style="margin-top:0"><h2>Recent photos</h2></div><div class="mscroll homephotos">${ph.map((p) => `<a class="hph nav" href="#/photos"><img loading="lazy" src="${p.thumb}" alt=""></a>`).join('')}</div>`, bg: ph[0].view };
       }
       return { html: '' };
     }
@@ -225,13 +224,21 @@ let JD_THEMES = [];
   }
 
   // ================= HOME (side spine): featured hero + rows; the artwork gets the screen =================
+  // pictures for the Home screen: JD's own photos, or Immich when that's where they are
+  async function homePhotos(n) {
+    const t = await api(`/api/photos/timeline?limit=${n}`).catch(() => null);
+    if (t?.photos?.length) return t.photos.map((p) => ({ thumb: `/api/photos/${p.id}/thumb`, view: `/api/photos/${p.id}/view` }));
+    if (!(await api('/api/immich/status').catch(() => ({}))).enabled) return [];
+    const im = await api(`/api/immich/timeline?limit=${n}`).catch(() => null);
+    return (im?.assets || []).map((p) => ({ thumb: `/api/immich/img/${p.id}`, view: `/api/immich/img/${p.id}?size=preview` }));
+  }
   async function heroHome() { const _h = location.hash;
     setCrumbs([]); setGlow(null);
     const C = window.JDMedia && window.JDMedia.cards;
     const [mh, ml, recent, cats, photos] = await Promise.all([
       api('/api/media/home').catch(() => null), api('/api/media/mylist').catch(() => null),
       api('/api/arcade/games?recent=1&limit=20').catch(() => []), api('/api/media/genres').catch(() => []),
-      api('/api/photos/timeline?limit=20').catch(() => null)
+      homePhotos(20)
     ]);
     // featured: movies/shows with big art first, then home videos, then games
     let feat = (mh?.hero || []).filter((x) => x.backdrop).map((x) => ({ title: x.title, img: x.backdrop, facts: [x.year, x.genres].filter(Boolean).join(' · '), text: x.overview, play: () => window.JDMedia.play(x.id), more: `#/movie/${x.id}`, kicker: 'Featured' }));
@@ -249,7 +256,7 @@ let JD_THEMES = [];
     if (d3) {
       const COL = { live: '#ef4444', stream: '#8b5cf6', mylist: '#f59e0b', photos: '#22c55e', music: '#ec4899', arcade: '#3b82f6', settings: '#64748b' }, LIB = ['#06b6d4', '#f97316', '#a855f7', '#14b8a6', '#eab308'];
       const pic = (x) => x && (x.backdrop || x.thumb || x.poster) || '';
-      const art = (s) => s.lib ? pic(((mh?.rows || []).find((r) => r.library === s.lib.id)?.items || []).find(pic)) : s.id === 'photos' ? (photos?.photos?.[0] ? `/api/photos/${photos.photos[0].id}/view` : '') : s.id === 'mylist' ? pic((ml?.items || []).find(pic))
+      const art = (s) => s.lib ? pic(((mh?.rows || []).find((r) => r.library === s.lib.id)?.items || []).find(pic)) : s.id === 'photos' ? (photos[0]?.view || '') : s.id === 'mylist' ? pic((ml?.items || []).find(pic))
         : s.id === 'arcade' ? (recent.find((g) => g.art.snap) ? artUrl(recent.find((g) => g.art.snap), 'snap') : '') : '';
       const SUB = { live: 'Guide, favorites and recordings', stream: 'Find it on your services', mylist: 'What you saved for later', photos: 'Timeline, albums and memories', music: 'Radio and your music services', arcade: `${S.systems.reduce((n, s) => n + s.games, 0).toLocaleString()} games`, settings: 'Make JD yours' };
       d3items = (await window.JDSpine.sections()).filter((s) => s.id !== 'home').map((s, i) => ({ id: s.id, name: s.label, href: s.href, icon: s.svg, img: art(s), color: COL[s.id] || LIB[i % LIB.length], sub: s.lib ? `${(s.lib.count || 0).toLocaleString()} ${s.lib.kind === 'tv' ? 'shows' : 'videos'}` : SUB[s.id] || '' }));
@@ -263,7 +270,7 @@ let JD_THEMES = [];
       const tiles = [
         ...libs.filter((l) => l.kind !== 'photos').map((l) => [l.name, `#/videos/lib/${l.id}`, firstArt(l.id), `${l.count} ${l.kind === 'tv' ? 'shows' : 'videos'}`]),
         ['Live TV', '#/tv', '', 'Guide'], ['Streaming', '#/watch', '', 'Your services'],
-        ...((photos?.photos || []).length ? [['Photos', '#/photos', `/api/photos/${photos.photos[0].id}/view`, 'Timeline']] : []),
+        ...(photos.length ? [['Photos', '#/photos', photos[0].view, 'Timeline']] : []),
         ...(recent.length ? [['Arcade', '#/arcade', artUrl(recent[0], recent[0].art.snap ? 'snap' : 'box'), 'Games']] : [])
       ];
       wall = `<div class="secwall">${tiles.map(([n, h, img, sub], i) => `<a class="nav" href="${h}" style="--h:${(i * 53) % 360}${img ? `;--art:url('${img}')` : ''}"><small>${esc(sub)}</small>${esc(n)}</a>`).join('')}</div>`;
@@ -271,14 +278,14 @@ let JD_THEMES = [];
     // 3D Cover Flow: the featured titles float as a poster flow instead of one big banner
     const flow = theme === 'flow3d' && feat.length > 1;
     const recentRows = (mh?.rows || []).filter((r) => r.items.length).map((r) => row(esc(r.title), r.items.map((x) => (r.kind === 'home' || r.kind === 'other' ? C.wide(x, { play: true }) : C.poster(x))).join(''), `#/videos/lib/${r.library}`)).join('');
-    const ph = photos?.photos || [];
+    const ph = photos;
     if (location.hash !== _h) return; view.innerHTML = `${d3 ? D3.html(d3items, 'screens') : ''}${wall}${flow ? `<section class="pflow" id="pflow">${feat.map((f, k) => `<a class="nav${/thumb|snap/.test(f.img) ? ' wide' : ''}" href="${f.more}" data-k="${k}" style="background-image:url('${f.img}')"><b>${esc(f.title)}</b></a>`).join('')}</section>` : ''}${!d3 && !flow && feat.length ? `<section class="hhero" id="hhero" style="--img:url('${feat[0].img}')">${heroHtml(feat[0])}${feat.length > 1 ? `<div class="hh-dots">${feat.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}</section>` : ''}
       ${C && cont.length ? row('Continue watching', cont.map((x) => C.wide(x, { play: true })).join('')) : ''}
       ${recent.length ? row('Continue playing', recent.map((g) => boxHtml(g, { badge: g.hasSave ? 'RESUME' : '' })).join(''), '#/list/recent') : ''}
       ${catTiles ? row('Popular categories', catTiles) : ''}
       ${window.JDMedia?.myListRow ? await window.JDMedia.myListRow() : ''}
       ${C ? recentRows : ''}
-      ${ph.length ? row('Recent photos', ph.map((p) => `<a class="hph nav" href="#/photos"><img loading="lazy" src="/api/photos/${p.id}/thumb" alt=""></a>`).join(''), '#/photos') : ''}
+      ${ph.length ? row('Recent photos', ph.map((p) => `<a class="hph nav" href="#/photos"><img loading="lazy" src="${p.thumb}" alt=""></a>`).join(''), '#/photos') : ''}
       ${!feat.length && !cont.length && !recent.length ? `<div class="empty-state"><h2>Welcome to JD Media Server</h2><p>Add your movies, TV, home videos, photos and games — they’ll fill this screen.</p>${isAdmin() ? '<a class="btn primary nav" href="#/settings/videos">Add videos</a> <a class="btn nav" href="#/settings/games">Add games</a>' : ''}</div>` : ''}`;
     backdrop(d3 ? '' : feat[0]?.img || '');
     if (C) C.wire(view);

@@ -25,7 +25,7 @@
   let sections = [], open = null, built = false;
 
   async function load() {
-    const [libs] = await Promise.all([api('/api/media/libraries').catch(() => [])]);
+    const [libs, im] = await Promise.all([api('/api/media/libraries').catch(() => []), api('/api/immich/status').catch(() => ({}))]);
     const games = (JD.S.systems || []).reduce((n, s) => n + (s.games || 0), 0);
     const vids = libs.filter((l) => l.kind !== 'photos');
     const photos = libs.filter((l) => l.kind === 'photos');
@@ -36,7 +36,9 @@
       { id: 'live', icon: 'live', label: 'Live TV', href: '#/tv', match: /^#\/tv/, kids: [['Guide', '#/tv'], ['Favorites', '#/tv/fav'], ['Find a show', '#/tv/find'], ['Recordings', '#/tv/recordings']] },
       { id: 'stream', icon: 'stream', label: 'Streaming', href: '#/watch', match: /^#\/(watch|title)/, kids: [['Discover', '#/watch'], ['Watchlist', '#/watch/list'], ['My services', '#/watch/services']] },
       { id: 'mylist', icon: 'star', label: 'My list', href: '#/mylist', match: /^#\/mylist/ },
-      ...(photos.length ? [{ id: 'photos', icon: 'photos', label: 'Photos', href: '#/photos', match: /^#\/photos/, kids: [['Timeline', '#/photos'], ['Memories', '#/photos/memories'], ['Albums', '#/photos/albums'], ['Folders', '#/photos/folders'], ['Favorites', '#/photos/fav']] }] : []),
+      // Photos shows up for photo folders added to JD, for a connected Immich, or both
+      ...(photos.length ? [{ id: 'photos', icon: 'photos', label: 'Photos', href: '#/photos', match: /^#\/photos/, kids: [['Timeline', '#/photos'], ['Memories', '#/photos/memories'], ['Albums', '#/photos/albums'], ['Folders', '#/photos/folders'], ['Favorites', '#/photos/fav'], ...(im.enabled ? [['Immich', '#/photos/immich']] : [])] }]
+        : im.enabled ? [{ id: 'photos', icon: 'photos', label: 'Photos', href: '#/photos/immich', match: /^#\/photos/, immich: true }] : []),
       { id: 'music', icon: 'music', label: 'Music', href: '#/music/radio', match: /^#\/music/, kids: [['Radio', '#/music/radio'], ['Spotify', '#/music/spotify'], ['Apple Music', '#/music/apple'], ['YouTube Music', '#/music/youtube'], ['More services', '#/music/services']] },
       ...(games ? [{ id: 'arcade', icon: 'arcade', label: 'Arcade', href: '#/arcade', match: /^#\/(arcade|system|systems|game|categories|cat|list|players|online|sys-search|games-search)/, arcade: true }] : []),
       { id: 'settings', icon: 'settings', label: 'Settings', href: '#/settings/general', match: /^#\/settings/, bottom: true }
@@ -59,6 +61,10 @@
       }
       for (const t of [...new Set(l.sources.flatMap((x) => x.tags))].slice(0, 6)) out.push(['# ' + t, `#/videos/tag/${encodeURIComponent(t)}`]);
       return (s.kids = out);
+    }
+    if (s.immich) {
+      const al = await api('/api/immich/albums').catch(() => null), out = [['All photos', '#/photos/immich'], ...(al || []).slice(0, 12).map((a) => [a.name, `#/photos/immich/${a.id}`])];
+      if (al) s.kids = out; return out;
     }
     if (s.arcade) {
       const sys = (JD.S.systems || []).filter((x) => x.games).sort((a, b) => b.games - a.games);   // every console you have games for

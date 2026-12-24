@@ -6,9 +6,9 @@ const auth = require('../../core/auth');
 
 const cfg = () => getSetting('immich', { enabled: false, url: '', key: '' });
 const UUID = /^[0-9a-f-]{36}$/i;
-async function call(p, opts = {}, c = cfg()) {
+async function call(p, opts = {}, c = cfg(), wait = 20000) {
   if (!c.enabled || !c.url || !c.key) throw new Error('Immich is not connected');
-  const r = await fetch(c.url.replace(/\/+$/, '') + '/api' + p, { ...opts, headers: { 'x-api-key': c.key, accept: 'application/json', ...(opts.body ? { 'content-type': 'application/json' } : {}), ...(opts.headers || {}) }, signal: AbortSignal.timeout(20000) });
+  const r = await fetch(c.url.replace(/\/+$/, '') + '/api' + p, { ...opts, headers: { 'x-api-key': c.key, accept: 'application/json', ...(opts.body ? { 'content-type': 'application/json' } : {}), ...(opts.headers || {}) }, signal: AbortSignal.timeout(wait) });
   if (r.status === 401) throw new Error('Immich did not accept the API key');
   if (!r.ok) throw new Error(`Immich ${r.status}`);
   return r;
@@ -36,13 +36,22 @@ r.get('/albums', async (req, res) => {
 });
 r.get('/albums/:id', async (req, res) => {
   if (!UUID.test(req.params.id)) return res.status(400).end();
-  try { const a = await (await call(`/albums/${req.params.id}`)).json(); res.json({ name: a.albumName, assets: (a.assets || []).filter((x) => x.type === 'IMAGE').map(asset) }); }
+  try {
+    const a = await (await call(`/albums/${req.params.id}`)).json(); let list = a.assets || [];
+    // some Immich versions leave the pictures out of the album itself: ask for them separately
+    if (!list.length && a.assetCount) for (let page = 1; page && page <= 20;) {
+      const j = await (await call('/search/metadata', { method: 'POST', body: JSON.stringify({ albumIds: [req.params.id], page, size: 1000, type: 'IMAGE', order: 'desc', withExif: true }) })).json();
+      list = list.concat(j.assets?.items || []); page = j.assets?.nextPage ? page + 1 : 0;
+    }
+    res.json({ name: a.albumName, assets: list.filter((x) => x.type === 'IMAGE').map(asset) });
+  }
   catch (e) { res.status(502).json({ error: e.message }); }
 });
 r.get('/timeline', async (req, res) => {
   try {
     const page = Math.max(1, Number(req.query.page) || 1);
-    const j = await (await call('/search/metadata', { method: 'POST', body: JSON.stringify({ page, size: 200, type: 'IMAGE', order: 'desc', withExif: true }) })).json();
+    const few = Math.min(200, Math.max(0, Number(req.query.limit) || 0));      // the Home screen asks for a few and won't wait long
+    const j = await (await call('/search/metadata', { method: 'POST', body: JSON.stringify({ page, size: few || 200, type: 'IMAGE', order: 'desc', withExif: true }) }, cfg(), few ? 2500 : 20000)).json();
     res.json({ assets: (j.assets?.items || []).map(asset), next: j.assets?.nextPage ? page + 1 : null });
   } catch (e) { res.status(502).json({ error: e.message }); }
 });

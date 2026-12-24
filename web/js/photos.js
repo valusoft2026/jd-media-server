@@ -10,10 +10,10 @@
   let io = null, list = [], src = { thumb, big, local: true }, sel = null, resizeT;
   PH.leave = () => { io?.disconnect(); io = null; closeViewer(); };
 
-  const tabs = (on, immich) => `<div class="tabs">${[['', 'Timeline'], ['memories', 'Memories'], ['albums', 'Albums'], ['folders', 'Folders'], ['fav', 'Favorites'], ...(immich ? [['immich', 'Immich']] : [])].map(([k, n]) => `<a class="chip nav${on === k ? ' on' : ''}" href="#/photos${k ? '/' + k : ''}">${n}</a>`).join('')}
-    <span style="flex:1"></span><button class="chip nav" id="phSel">Select</button><button class="chip nav" id="phShow">▶ Slideshow</button></div>`;
-  let immichOn = null;
-  const immich = async () => { if (immichOn === null) immichOn = (await api('/api/immich/status').catch(() => ({}))).enabled || false; return immichOn; };
+  let onlyIm = false;      // Immich is connected and JD has no photo folders of its own
+  const tabs = (on, immich) => `<div class="tabs">${(onlyIm ? [['immich', 'All photos']] : [['', 'Timeline'], ['memories', 'Memories'], ['albums', 'Albums'], ['folders', 'Folders'], ['fav', 'Favorites'], ...(immich ? [['immich', 'Immich']] : [])]).map(([k, n]) => `<a class="chip nav${on === k ? ' on' : ''}" href="#/photos${k ? '/' + k : ''}">${n}</a>`).join('')}
+    <span style="flex:1"></span>${on === 'immich' ? '' : '<button class="chip nav" id="phSel">Select</button>'}<button class="chip nav" id="phShow">▶ Slideshow</button></div>`;
+  const immich = async () => !!(await api('/api/immich/status').catch(() => ({}))).enabled;
 
   // ---------- justified layout ----------
   function layout(box, photos) {
@@ -57,6 +57,8 @@
     src = { thumb, big, local: true }; sel = null;
     const base = new URLSearchParams(opts.qs || {});
     const [months, mem, im] = await Promise.all([api(`/api/photos/months?${base}`), opts.memories === false ? null : api('/api/photos/memories').catch(() => null), immich()]);
+    if (!months.length && !opts.qs && im) return immichPage();
+    onlyIm = false;
     if (!months.length && !opts.qs) {
       backdrop('');
       view.innerHTML = `${tabs('', im)}<div class="empty-state"><h2>No photos yet</h2><p>Add your photo folders — JD only picks up pictures from them (videos in the same folders stay in Movies & TV), reads the date and camera, and makes thumbnails.</p>${JD.isAdmin() ? '<a class="btn primary nav" href="#/settings/photos">Add photos</a>' : ''}</div>`;
@@ -234,7 +236,8 @@
   // ---------- Immich ----------
   async function immichPage(albumId) {
     setCrumbs([['Photos', '#/photos'], ['Immich', albumId ? '#/photos/immich' : ''], ...(albumId ? [['Album', '']] : [])]);
-    src = { thumb: ithumb, big: ibig, local: false }; sel = null;
+    src = { thumb: ithumb, big: ibig, local: false }; sel = null; const _h = location.hash;
+    onlyIm = !(await api('/api/media/libraries').catch(() => [{ kind: 'photos' }])).some((l) => l.kind === 'photos');
     try {
       if (albumId) {
         const a = await api(`/api/immich/albums/${albumId}`);
@@ -243,9 +246,19 @@
         renderGroups($('#phGroups'), list); wireTop(); return;
       }
       const [al, tl] = await Promise.all([api('/api/immich/albums'), api('/api/immich/timeline?page=1')]);
-      list = tl.assets.map((x) => ({ ...x, t: x.taken, w: x.w || 4, h: x.h || 3 }));
-      view.innerHTML = `${tabs('immich', true)}<div class="agrid">${al.map((a) => `<a class="acard nav" href="#/photos/immich/${a.id}"><div class="aimg">${a.cover ? `<img loading="lazy" src="${ithumb(a.cover)}" alt="">` : ''}</div><b>${esc(a.name)}</b><span>${a.count} items</span></a>`).join('')}</div><h3 class="mgroup">Recent in Immich</h3><div id="phGroups" class="phgroups"></div>`;
+      if (location.hash !== _h) return;
+      const pics = (l) => l.map((x) => ({ ...x, t: x.taken, w: x.w || 4, h: x.h || 3 }));
+      list = pics(tl.assets);
+      view.innerHTML = `${tabs('immich', true)}<div class="agrid">${al.map((a) => `<a class="acard nav" href="#/photos/immich/${a.id}"><div class="aimg">${a.cover ? `<img loading="lazy" src="${ithumb(a.cover)}" alt="">` : ''}</div><b>${esc(a.name)}</b><span>${a.count} items</span></a>`).join('')}</div><h3 class="mgroup">All photos</h3><div id="phGroups" class="phgroups"></div><div id="phMore" class="tip" style="padding:30px;text-align:center"></div>`;
       renderGroups($('#phGroups'), list); wireTop();
+      // the rest comes in as you scroll
+      let next = tl.next, busy = false; const note = () => { if ($('#phMore')) $('#phMore').textContent = next ? 'Loading…' : `${list.length.toLocaleString()} photos`; }; note();
+      const more = async () => {
+        if (busy || !next || location.hash !== _h) return; busy = true;
+        try { const r = await api(`/api/immich/timeline?page=${next}`); if (location.hash !== _h) return; list = list.concat(pics(r.assets)); next = r.next; const f = document.activeElement?.dataset?.pid; renderGroups($('#phGroups'), list); if (f) $(`[data-pid="${f}"]`)?.focus({ preventScroll: true }); note(); } catch { next = null; if ($('#phMore')) $('#phMore').textContent = 'Couldn’t load more from Immich'; }
+        busy = false; const m = $('#phMore'); if (m && next && m.getBoundingClientRect().top < innerHeight + 1200) more();
+      };
+      io = new IntersectionObserver((e) => { if (e[0].isIntersecting) more(); }, { rootMargin: '1200px' }); io.observe($('#phMore'));
     } catch (e) { view.innerHTML = `${tabs('immich', true)}<div class="empty-state"><h2>Can’t reach Immich</h2><p>${esc(e.message)}</p></div>`; }
   }
 
