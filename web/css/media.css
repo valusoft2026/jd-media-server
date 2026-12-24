@@ -475,3 +475,6 @@ html.stfull .stage3d, html.stfull.tv .stage3d:is(.screens, .consoles, .media) { 
 .st-jump button { flex: 0 0 auto; border: 0; background: none; color: rgba(255,255,255,.66); font: 600 calc(13px * var(--fs, 1))/1 inherit; font-family: inherit; padding: 8px 11px; border-radius: 99px; cursor: pointer; } .st-jump button:first-child { margin-left: auto; } .st-jump button:last-child { margin-right: auto; } .st-jump button.on { color: #fff; background: rgba(255,255,255,.18); }
 .stage3d.fly :is(.st-top, .st-jump) { opacity: 0; }
 @media (max-width: 760px) { .st-top { flex-wrap: wrap; padding: 12px; gap: 8px; } .st-crumbs { font-size: calc(16px * var(--fs, 1)); } .stage3d.media { height: 66vh; } }
+
+/* the stage is always a dark room, in light themes too: its text and buttons are white */
+.stage3d { background-color: #080b14; --glass: rgba(255,255,255,.1); --glass2: rgba(255,255,255,.16); --line: rgba(255,255,255,.18); --text: #fff; --bg: #080b14; }
