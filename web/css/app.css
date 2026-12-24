@@ -460,3 +460,6 @@ html.keys body * { cursor: none !important; }
 
 @media (max-width: 760px) { html:not(.tv) :is(.field, .actions, .li, .panel) > * { max-width: 100%; } html:not(.tv) .field { flex-wrap: wrap; } html:not(.tv) select.inp { max-width: 100%; min-width: 0; } }
 .box .lbl { line-height: 1.35; }
+
+/* a list row's name keeps room to read; its buttons go to the next line instead */
+.li .grow { flex: 1 1 260px; }
