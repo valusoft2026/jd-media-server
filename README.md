@@ -48,7 +48,7 @@ sudo sh jd-host-setup.sh
 * **Raspberry Pi gaming images** (RetroPie / Batocera / Recalbox `.img` / `.iso`): Settings → Games → *Add a Pi image*. JD opens it read-only and either plays the games from inside it or copies them out.
 * **Pi images / EmulationStation folders:** names, descriptions, years, genres, players and the box art / screenshots already inside (gamelist.xml + downloaded media) and any BIOS files inside are used first, offline; the internet fills the gaps.
 * The same game in several places (two images, a copy and the original) shows once.
-* **Cheats:** the Cheats button on a game, the emulator's Cheats menu in game, or the host's Cheats button online (switches on for everyone at the same frame). Codes come from the libretro cheat database; add your own Game Genie / Action Replay / GameShark codes too.
+* **Cheats:** Pause → Cheats while you play (or the Cheats button on a game's page) finds every cheat for that game online, saves the list with the game so it works offline afterwards, and remembers which ones you turned on, or the host's Cheats button online (switches on for everyone at the same frame). Codes come from the libretro cheat database; add your own Game Genie / Action Replay / GameShark codes too.
 * Arcade (FBNeo/MAME) zips go in the `Arcade (FBNeo)` or `Arcade (MAME 2003+)` folder.
 * Art, game info, saves and BIOS files live in the master folder's `_JD` folder. BIOS files: `5200.rom`, `disksys.rom`, `lynxboot.img`, `bios_CD_U.bin`, `panafz10.bin`, `pcfx.rom`; optional `scph5501.bin` (PS1), `saturn_bios.bin`.
 

@@ -33,6 +33,7 @@ const SERVICES = [
   { id: 'betplus', name: 'BET+', kind: 'sub', color: '#6B2C91', web: 'https://www.betplus.com/', search: null, android: null, match: ['bet+', 'bet plus'] },
   { id: 'hallmark', name: 'Hallmark+', kind: 'sub', color: '#5B2A86', web: 'https://www.hallmarkplus.com/', search: null, android: null, match: ['hallmark+', 'hallmark plus', 'hallmark movies now'] },
   { id: 'fandango', name: 'Fandango at Home (rent/buy)', kind: 'sub', color: '#3399FF', web: 'https://athome.fandango.com/', search: (t) => `https://athome.fandango.com/content/browse/search?searchString=${q(t)}`, android: null, match: ['fandango at home', 'vudu'] },
+  { id: 'moviesanywhere', name: 'Movies Anywhere (movies you own)', kind: 'sub', color: '#1F2A44', web: 'https://moviesanywhere.com/', search: null, android: 'com.moviesanywhere.ama', match: ['movies anywhere'] },
   // live TV
   { id: 'youtubetv', name: 'YouTube TV', kind: 'live', color: '#FF0000', web: 'https://tv.youtube.com/', search: null, android: 'com.google.android.youtube.tvunplugged', match: ['youtube tv'] },
   { id: 'sling', name: 'Sling TV', kind: 'live', color: '#0072CE', web: 'https://watch.sling.com/', search: null, android: 'com.sling', match: ['sling tv'] },

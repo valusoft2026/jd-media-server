@@ -8,12 +8,13 @@ const { db } = require('./db');
 const { getSetting, setSetting, tx, db: coreDb } = require('../../core/db');
 const auth = require('../../core/auth');
 
-(() => { const have = new Set(coreDb.prepare('PRAGMA table_info(tv_channels)').all().map((c) => c.name)); if (!have.has('opts')) coreDb.exec('ALTER TABLE tv_channels ADD COLUMN opts TEXT'); })();
+(() => { const have = new Set(coreDb.prepare('PRAGMA table_info(tv_channels)').all().map((c) => c.name)); if (!have.has('opts')) coreDb.exec('ALTER TABLE tv_channels ADD COLUMN opts TEXT'); if (!have.has('hls')) coreDb.exec('ALTER TABLE tv_channels ADD COLUMN hls INTEGER'); })();
 
 const PRESETS = [
-  { id: 'pluto-us', name: 'Pluto TV · USA', url: 'https://i.mjh.nz/PlutoTV/us.m3u8', epg: 'https://i.mjh.nz/PlutoTV/us.xml.gz', note: 'Recommended: 300+ free channels with a full guide. Made by a fan from Pluto’s own app.', official: false, recommended: true },
-  { id: 'samsung-us', name: 'Samsung TV Plus · USA', url: 'https://i.mjh.nz/SamsungTVPlus/us.m3u8', epg: 'https://i.mjh.nz/SamsungTVPlus/us.xml.gz', note: 'Recommended: free channels with a full guide.', official: false, recommended: true },
-  { id: 'plex-us', name: 'Plex Live TV · USA', url: 'https://i.mjh.nz/Plex/us.m3u8', epg: 'https://i.mjh.nz/Plex/us.xml.gz', note: 'Free channels with a full guide.', official: false, recommended: true },
+  { id: 'pluto-us', name: 'Pluto TV · USA', url: 'https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/plutotv_us.m3u', epg: 'https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/PlutoTV/us.xml.gz', note: 'Recommended: 400+ free channels with a full guide. The list is kept by a public project, not by Pluto.', official: false, recommended: true },
+  { id: 'samsung-us', name: 'Samsung TV Plus · USA', url: 'https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/samsungtvplus_us.m3u', epg: 'https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/SamsungTVPlus/us.xml.gz', note: 'Recommended: 500+ free channels with a full guide. The list is kept by a public project, not by Samsung.', official: false, recommended: true },
+  { id: 'plex-us', name: 'Plex Live TV · USA', url: 'https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/plex_us.m3u', epg: 'https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/Plex/us.xml.gz', note: 'Free channels with a full guide. The list is kept by a public project, not by Plex.', official: false, recommended: true },
+  { id: 'roku-us', name: 'The Roku Channel', url: 'https://raw.githubusercontent.com/BuddyChewChew/app-m3u-generator/main/playlists/roku_all.m3u', epg: 'https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/Roku/all.xml.gz', note: 'Free channels with a full guide. The list is kept by a public project, not by Roku.', official: false, recommended: true },
   { id: 'freetv-us', name: 'Free-TV · USA', url: 'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_usa.m3u8', note: 'Mixed list kept by the Free-TV project; many channels are region-locked or YouTube-only, and its guide rarely matches.', official: true },
   { id: 'freetv-all', name: 'Free-TV · All countries', url: 'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8', note: 'Free-to-watch channels from around the world.', official: true },
   { id: 'iptvorg-us', name: 'iptv-org · USA', url: 'https://iptv-org.github.io/iptv/countries/us.m3u', note: 'Big public list, many local and news channels. Some links break often.', official: true },
@@ -105,16 +106,17 @@ async function probe(c) {
     reader.cancel().catch(() => {});
     if (!value || !value.length) return false;
     const head = Buffer.from(value.slice(0, 512)).toString('latin1');
-    return head.includes('#EXTM3U') || value[0] === 0x47 || /video|mpegurl|octet-stream|mp2t/i.test(r.headers.get('content-type') || '');
+    if (head.includes('#EXTM3U')) return 'hls';
+    return value[0] === 0x47 || /video|mpegurl|octet-stream|mp2t/i.test(r.headers.get('content-type') || '');
   } catch { return false; }
 }
 async function checkChannels(sourceId) {
   if (checkState[sourceId] === 'checking') return;
   checkState[sourceId] = 'checking';
   const chans = db.prepare('SELECT id, url, opts FROM tv_channels WHERE source_id = ?').all(sourceId);
-  const up = db.prepare('UPDATE tv_channels SET dead = ?, checked = ? WHERE id = ?');
+  const up = db.prepare('UPDATE tv_channels SET dead = ?, checked = ?, hls = COALESCE(?, hls) WHERE id = ?');
   let i = 0, ok = 0;
-  const worker = async () => { while (i < chans.length) { const c = chans[i++]; const good = await probe(c); if (good) ok++; up.run(good ? 0 : 1, Date.now(), c.id); } };
+  const worker = async () => { while (i < chans.length) { const c = chans[i++]; const good = await probe(c); if (good) ok++; up.run(good ? 0 : 1, Date.now(), good ? (good === 'hls' ? 1 : 0) : null, c.id); } };
   await Promise.all(Array.from({ length: 8 }, worker));
   checkState[sourceId] = `${ok} of ${chans.length} working`;
   console.log(`[tv] source ${sourceId}: ${checkState[sourceId]}`);
@@ -373,7 +375,7 @@ r.get('/channels/:id/play', (req, res) => {
   if (!c) return res.status(404).end();
   db.prepare('INSERT INTO user_tv(user_id, channel_id, last_watched) VALUES(?,?,?) ON CONFLICT DO UPDATE SET last_watched = excluded.last_watched').run(req.user.id, c.id, Date.now());
   const path_ = new URL(c.url).pathname;
-  const hls = /\.m3u8?$/i.test(path_) || /m3u8|\/hls\//i.test(c.url);
+  const hls = c.hls === 1 || /\.m3u8?$/i.test(path_) || /m3u8|\/hls\/|jmp2\.uk\/|provider\.plex\.tv\//i.test(c.url);      // (some links hide what they are: the check above looked)
   res.json({ ...chanRow(c, req.user.id), type: hls ? 'hls' : 'mp4', url: hls ? `/api/tv/p/${sign(c.id, c.url)}` : `/api/tv/channels/${c.id}/remux`, fallback: `/api/tv/channels/${c.id}/remux` });
 });
 r.get('/channels/:id/remux', remux);
@@ -411,8 +413,21 @@ r.get('/logo/:id', async (req, res) => {
   res.sendFile(f, { headers: { 'Content-Type': type } });
 });
 
+// The site that used to publish the Pluto, Samsung and Plex lists (i.mjh.nz) stopped: lists added from it move to the new address by themselves
+function moveOldLists() {
+  for (const s of db.prepare("SELECT * FROM tv_sources WHERE url LIKE 'https://i.mjh.nz/%'").all()) {
+    const m = s.url.match(/i\.mjh\.nz\/(PlutoTV|SamsungTVPlus|Plex|Roku)\//i), id = m && { plutotv: 'pluto-us', samsungtvplus: 'samsung-us', plex: 'plex-us', roku: 'roku-us' }[m[1].toLowerCase()];
+    const p = PRESETS.find((x) => x.id === id); if (!p) continue;
+    if (db.prepare('SELECT 1 FROM tv_sources WHERE url = ?').get(p.url)) db.prepare('DELETE FROM tv_sources WHERE id = ?').run(s.id);
+    else db.prepare('UPDATE tv_sources SET url = ?, epg_url = ?, preset = ?, error = NULL WHERE id = ?').run(p.url, !s.epg_url || /i\.mjh\.nz\//.test(s.epg_url) ? p.epg : s.epg_url, p.id, s.id);
+    console.log(`[tv] ${s.name}: moved to the new list address`);
+  }
+}
 function start() {
+  moveOldLists();
   setTimeout(refreshAll, 5000);
   setInterval(refreshAll, 12 * 3600e3);
+  // some guides (Samsung, Pluto) only look a few hours ahead: fetch the guides more often than the channel lists
+  setInterval(() => { for (const s of db.prepare('SELECT id FROM tv_sources WHERE enabled = 1 AND epg_url IS NOT NULL').all()) refreshEpg(s.id).catch(() => {}); }, 3 * 3600e3);
 }
 module.exports = { router: r, start, parseM3U, PRESETS, refreshSource, refreshEpg, upstreamHeaders };

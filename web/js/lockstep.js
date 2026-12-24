@@ -82,6 +82,7 @@
       if (index === 3 && value && !local[3] && cfg.game.arcade && cfg.autoCoin) coin();
       local[index] = value;
     };
+    if (cfg.slot >= 0) window.JDTouch.mount({ system: cfg.game.system, core: cfg.game.core, color: cfg.game.color, press: (i, v) => gm.simulateInput(0, i, v), menu: () => parentMsg({ k: 'hud' }) });
     status('Getting everyone in sync…', 'Waiting for the other players to load');
     window.JDAudio && window.JDAudio.check();
     parentMsg({ k: 'ingame' });

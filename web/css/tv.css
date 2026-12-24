@@ -132,7 +132,7 @@ html.tv .switch { padding: 6px 14px 6px 8px; margin-left: -8px; border-radius: 1
 html.tv .switch:focus-within { background: var(--text); color: var(--bg); }
 html.tv .switch:focus-within input { box-shadow: 0 0 0 2px var(--bg) !important; }
 html.tv .theme:is(:focus-visible, .tvf) { box-shadow: 0 0 0 6px var(--focus) !important; }
-html.tv .theme:is(:focus-visible, .tvf) b { background: var(--text); color: var(--bg); border-radius: 6px; padding: 0 6px; margin-left: -6px; }
+html.tv .theme:is(:focus-visible, .tvf) b { background: var(--text); color: var(--bg); box-shadow: 0 0 0 3px var(--text); border-radius: 2px; display: inline-block; width: fit-content; }
 html.tv .panel :is(input:not([type=checkbox]), select, textarea):is(:focus-visible, .tvf) { box-shadow: 0 0 0 5px var(--focus) !important; }
 html.tv .panel p a:is(:focus-visible, .tvf), html.tv .panel .tip a:is(:focus-visible, .tvf) { background: var(--text); color: var(--bg); border-radius: 5px; }
 /* pop-ups: the buttons at the bottom never scroll away */

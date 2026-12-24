@@ -1,0 +1,65 @@
+/* On-screen game controls for phones and tablets: a handheld when upright, glass buttons over the game when sideways */
+.jdt { position: fixed; inset: 0; z-index: 45; pointer-events: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; font-family: Inter, system-ui, sans-serif; color: #fff; --s: min(44vw, 210px); }
+.jdt[hidden] { display: none; }
+.jdt * { box-sizing: border-box; }
+.jdt .z { position: absolute; pointer-events: auto; touch-action: none; }
+.jdt b { position: absolute; display: grid; place-items: center; font-weight: 800; font-style: normal; line-height: 1; }
+/* keys: glass by default */
+.jdt .k { background: linear-gradient(160deg, rgba(255,255,255,.3), rgba(255,255,255,.09)); border: 1.5px solid rgba(255,255,255,.42); -webkit-backdrop-filter: blur(7px) saturate(1.3); backdrop-filter: blur(7px) saturate(1.3); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 4px 14px rgba(0,0,0,.3); text-shadow: 0 1px 3px rgba(0,0,0,.6); transition: transform .06s, background .06s; }
+.jdt .k.on { background: rgba(255,255,255,.62); color: #0b0d14; text-shadow: none; transform: scale(.93); }
+.jdt .round { border-radius: 50%; }
+.jdt .pill { border-radius: 999px; }
+/* directions */
+.jdt .dp { width: var(--s); height: var(--s); }
+.jdt .dp i { position: absolute; border-radius: 12px; }
+.jdt .dp .v { left: 34%; width: 32%; top: 2%; height: 96%; } .jdt .dp .h { top: 34%; height: 32%; left: 2%; width: 96%; }
+.jdt .dp .v, .jdt .dp .h { background: rgba(255,255,255,.17); border: 1.5px solid rgba(255,255,255,.36); -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px); }
+.jdt .dp u { position: absolute; width: 32%; height: 32%; border-radius: 12px; display: grid; place-items: center; text-decoration: none; font-size: 15px; opacity: .85; z-index: 1; }
+.jdt .dp u:nth-of-type(1) { left: 34%; top: 2%; } .jdt .dp u:nth-of-type(2) { left: 34%; bottom: 2%; } .jdt .dp u:nth-of-type(3) { left: 2%; top: 34%; } .jdt .dp u:nth-of-type(4) { right: 2%; top: 34%; }
+.jdt .dp u.on { background: rgba(255,255,255,.62); color: #0b0d14; }
+.jdt .st { width: var(--s); height: var(--s); border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.05) 40%, rgba(255,255,255,.2)); border: 1.5px solid rgba(255,255,255,.36); }
+.jdt .st i { position: absolute; left: 27%; top: 27%; width: 46%; height: 46%; border-radius: 50%; background: linear-gradient(160deg, rgba(255,255,255,.62), rgba(255,255,255,.22)); border: 1.5px solid rgba(255,255,255,.55); box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+.jdt .fb { width: var(--s); height: var(--s); }
+.jdt .sm { height: 34px; min-width: 62px; padding: 0 13px; font-size: 11.5px; letter-spacing: .05em; position: relative; }
+.jdt .jrow { display: flex; gap: 10px; align-items: center; justify-content: center; }
+.jdt .jrow b, .jdt .sh b { position: relative; }
+.jdt .sh { display: flex; gap: 8px; } .jdt .sh b { height: 38px; min-width: 58px; padding: 0 14px; border-radius: 12px; font-size: 14px; }
+.jdt .tg { height: 30px; min-width: 40px; padding: 0 10px; border-radius: 999px; font-size: 12px; position: absolute; opacity: .85; }
+.jdt .jtop { display: flex; gap: 8px; } .jdt .jtop b { position: relative; width: 44px; height: 34px; border-radius: 12px; font-size: 16px; }
+
+/* ---- upright: game on top, a handheld below ---- */
+.jdt.p .shell { position: absolute; left: 0; right: 0; bottom: 0; top: var(--jdt-game, 56vw); pointer-events: auto; touch-action: none; background: radial-gradient(120% 80% at 50% 0, color-mix(in srgb, var(--sys, #6b7280) 55%, #23262f), color-mix(in srgb, var(--sys, #6b7280) 26%, #101218) 70%); border-top: 3px solid rgba(255,255,255,.16); border-radius: 22px 22px 0 0; box-shadow: 0 -10px 30px rgba(0,0,0,.5); }
+.jdt.p .k, .jdt.p .dp .v, .jdt.p .dp .h, .jdt.p .st { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.jdt.p .dp .v, .jdt.p .dp .h { background: #15171d; border-color: rgba(255,255,255,.14); box-shadow: 0 5px 10px rgba(0,0,0,.35); } .jdt.p .dp .h { border-left-color: rgba(255,255,255,.14); }
+.jdt.p .fb .k { background: linear-gradient(160deg, color-mix(in srgb, var(--k, #b4234f) 82%, #fff), var(--k, #b4234f)); border-color: rgba(0,0,0,.35); box-shadow: inset 0 2px 1px rgba(255,255,255,.35), 0 5px 0 rgba(0,0,0,.35), 0 9px 16px rgba(0,0,0,.35); }
+.jdt.p .fb .k.on { filter: brightness(1.35); color: #fff; transform: translateY(4px) scale(.97); box-shadow: inset 0 2px 1px rgba(255,255,255,.35), 0 1px 0 rgba(0,0,0,.35); }
+.jdt.p .jtop { left: 50%; transform: translateX(-50%); top: 10px; } .jdt.p .shl { left: 14px; top: 10px; } .jdt.p .shr { right: 14px; top: 10px; }
+.jdt.p .L { left: 14px; top: calc(50% + 8px); transform: translateY(-50%); } .jdt.p .R { right: 14px; top: calc(50% + 8px); transform: translateY(-50%); }
+.jdt.p .mid { left: 0; right: 0; bottom: calc(12px + env(safe-area-inset-bottom)); }
+.jdt.p .L .tg { left: 0; top: -14px; } .jdt.p .R .tg { right: 0; top: -14px; }
+
+/* ---- sideways: glass over the game ---- */
+.jdt.l { --s: min(48vh, 25vw, 220px); }
+.jdt.l .shell { position: absolute; inset: 0; }
+.jdt.l .L { left: calc(14px + env(safe-area-inset-left)); bottom: calc(16px + env(safe-area-inset-bottom)); } .jdt.l .R { right: calc(14px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); }
+.jdt.l .shl { left: calc(14px + env(safe-area-inset-left)); top: 12px; } .jdt.l .shr { right: calc(14px + env(safe-area-inset-right)); top: 12px; }
+.jdt.l .jtop { left: 50%; transform: translateX(-50%); top: 6px; opacity: .7; } .jdt.l .mid { left: 50%; transform: translateX(-50%); bottom: calc(6px + env(safe-area-inset-bottom)); opacity: .85; }
+.jdt.l .L .tg { left: 0; top: -30px; } .jdt.l .R .tg { right: 0; top: -30px; }
+
+/* the game itself makes room */
+html.jdt-on { overscroll-behavior: none; } html.jdt-on, html.jdt-on body { touch-action: none; }
+html.jdt-p :is(#stage, #game, #streamView, .gamelayer iframe#gameFrame.cons) { bottom: auto !important; height: var(--jdt-game, 56vw) !important; }
+html.jdt-on .ejs_virtualGamepad_parent, html.jdt-on #hud { display: none !important; }
+html.jdt-on .toast { bottom: auto; top: 14px; }
+html.jdt-want .gamelayer .ghud { flex-wrap: wrap; opacity: 0; pointer-events: none; } html.jdt-want .gamelayer.hud .ghud { opacity: 1; pointer-events: auto; z-index: 60; }
+/* sideways, the glass has a dark core so it reads over any game, bright or dark */
+.jdt.l .k { background: linear-gradient(160deg, rgba(255,255,255,.3), rgba(255,255,255,.06)), rgba(10,14,24,.42); } .jdt.l .k.on { background: rgba(255,255,255,.72); }
+.jdt.l .dp .v, .jdt.l .dp .h { background: linear-gradient(160deg, rgba(255,255,255,.2), rgba(255,255,255,.08)), rgba(10,14,24,.34); } .jdt.l .st { background: radial-gradient(circle, rgba(10,14,24,.2) 40%, rgba(10,14,24,.45)); }
+.jdt.l .jtop, .jdt.l .mid { opacity: 1; }
+html.jdt-on .ejs_virtualGamepad_open { display: none !important; }
+
+/* Start and Select: big, bright, and away from the bottom edge, where an iPhone's address bar can sit on top */
+.jdt .sm { height: 40px; min-width: 84px; font-size: 13px; }
+.jdt.p .mid { bottom: calc(46px + env(safe-area-inset-bottom)); } .jdt.p .L, .jdt.p .R { top: calc(50% - 8px); }
+.jdt.p .mid .k { background: linear-gradient(160deg, #fff, #cfd3dc); color: #14161c; text-shadow: none; border-color: rgba(0,0,0,.3); } .jdt.p .mid .k.on { background: #fff; filter: brightness(.8); }
+.jdt.l .mid { bottom: auto; top: 6px; left: calc(50% + 34px); transform: none; } .jdt.l .jtop { left: auto; right: calc(50% - 24px); transform: none; }

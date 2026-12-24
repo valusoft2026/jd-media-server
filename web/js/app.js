@@ -736,15 +736,17 @@ let JD_THEMES = [];
     (blocked ? $('#favBtn') : $('#resumeBtn') || $('#playBtn')).focus({ preventScroll: true });
   }
   // Cheats chosen here come on when the game starts (and when you host it online)
-  async function cheatsModal(g) {
-    const r = await api(`/api/arcade/cheats/${g.id}`);
+  async function cheatsModal(g, fresh) {
+    if (!fresh) toast('Looking for cheats…');
+    const r = await api(`/api/arcade/cheats/${g.id}${fresh ? '?fresh=1' : ''}`);
     const on = new Set(r.enabled);
     const m = modal(`<h2>Cheats — ${esc(g.title)}</h2>
-      <div class="tip">${r.cheats.length ? `Turn on what you want; they start with the game. In online games the host’s cheats apply to everyone, at the same moment.` : r.source === 'offline' ? 'Internet is off, so the cheat list can’t be downloaded. You can add your own codes.' : 'No cheats in the database for this game. You can add your own Game Genie / Action Replay / GameShark codes.'}</div>
+      <div class="tip">${r.cheats.length ? `Turn on what you want; they start with the game, and Cheats in the pause menu changes them while you play. The list is saved with the game, so it works without internet too. In online games the host’s cheats apply to everyone.` : r.source === 'offline' ? 'Internet is off, so the cheat list can’t be downloaded. You can add your own codes.' : 'No cheats in the database for this game. You can add your own Game Genie / Action Replay / GameShark codes.'}</div>
       <input class="inp nav" id="chQ" placeholder="Search cheats" style="margin:10px 0">
       <div class="list" id="chList" style="max-height:46vh;overflow:auto"></div>
       <details class="tip" style="margin-top:10px"><summary>Add your own code</summary><div class="field"><input class="inp nav" id="chDesc" placeholder="Name, like Infinite lives"><input class="inp nav" id="chCode" placeholder="Code"><button class="btn small nav" id="chAdd">Add</button></div></details>
-      <div class="actions"><button class="btn primary nav" data-close>Done</button></div>`);
+      <div class="actions"><button class="btn nav" id="chFind">Look online again</button><button class="btn primary nav" data-close>Done</button></div>`);
+    $('#chFind', m).onclick = async (e) => { e.target.textContent = 'Looking…'; await cheatsModal(g, true); };
     const draw = () => {
       const q = $('#chQ', m).value.toLowerCase();
       $('#chList', m).innerHTML = r.cheats.filter((c) => !q || c.desc.toLowerCase().includes(q)).slice(0, 400).map((c) => `<label class="switch li"><input type="checkbox" class="nav" data-k="${esc(c.key)}" ${on.has(c.key) ? 'checked' : ''}>${esc(c.desc)}${c.custom ? ' <span class="tip">(yours)</span>' : ''}</label>`).join('') || '<div class="tip">Nothing here yet.</div>';
