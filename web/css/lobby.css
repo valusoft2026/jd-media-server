@@ -125,3 +125,5 @@
 .roomset { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: 12px; background: rgba(127,127,127,.1); }
 .roomset[hidden] { display: none; }
 .gask { position: absolute; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(0,0,0,.6); } .gask .panel { text-align: center; padding: 26px 32px; max-width: 420px; } .gask .btn:focus { outline: 3px solid var(--accent, #4fd1c5); outline-offset: 3px; }
+
+.cheatlist { touch-action: pan-y; }

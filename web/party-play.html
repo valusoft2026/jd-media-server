@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>JD Online</title>
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: #fff; font-family: Inter, "Segoe UI", system-ui, sans-serif; }
@@ -11,12 +11,15 @@
   #wait small { display: block; font-weight: 500; font-size: 14px; opacity: .7; margin-top: 6px; }
   #wait[hidden] { display: none; }
 </style>
+<link rel="stylesheet" href="/css/touchpad.css">
 </head>
 <body>
 <div id="game"></div>
 <div id="wait">Getting everyone in sync…<small id="waitSub">Loading the game</small></div>
 <script src="/js/glfix.js"></script>
 <script src="/js/audio-unlock.js"></script>
+<script src="/js/fullscreen.js"></script>
+<script src="/js/touchpad.js"></script>
 <script src="/js/lockstep.js"></script>
 </body>
 </html>

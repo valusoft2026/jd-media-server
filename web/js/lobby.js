@@ -427,6 +427,7 @@
     const caps = deviceCaps();
     JDStream.start({ canvas: $('#streamView'), send, slot: L.me.slot, tier: caps.strong ? 0 : 1, info: L.room.srvInfo, onFirst: () => { $('#streamWait').hidden = true; } });
     if (m.why) toast(esc(m.why));
+    if (L.me.slot >= 0) JDTouch.mount({ system: g.system, core: g.core, color: g.color, into: $('#gameLayer'), full: $('#gameLayer'), press: (i, v) => JDStream.press(i, v), menu: hudToggle });
     updateWho();
     hudFlash();
   }
@@ -479,7 +480,7 @@
   function leaveGame(reason) {
     clearTimeout(L.syncT); L.syncT = null;
     if (!L.inGame) return;
-    L.inGame = false; closeAsk();
+    L.inGame = false; closeAsk(); JDTouch.unmount();
     $('#statBtn').hidden = true; $('#sstats').hidden = true;
     if (L.stream) { JDStream.stop(); L.stream = false; $('#streamView').hidden = true; $('#streamWait').hidden = true; $('#gameFrame').hidden = false; L.room.srvInfo = null; }
     $('#gameFrame').src = 'about:blank';
@@ -509,7 +510,9 @@
   }, 100);
   $('#coinBtn').onclick = () => { if (L.stream) { send({ type: 'si', i: 2, v: 1 }); setTimeout(() => send({ type: 'si', i: 2, v: 0 }), 120); } else toFrame({ k: 'coin' }); };
   $('#fsBtn').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : $('#gameLayer').requestFullscreen()).catch(() => {});
+  if (!window.JDPageFull) $('#fsBtn').hidden = true;        // iPhone: a page can't go full screen, and the game already fills it
   let hudT;
+  function hudToggle() { const G = $('#gameLayer'); clearTimeout(hudT); if (G.classList.toggle('hud')) hudT = setTimeout(() => G.classList.remove('hud'), 7000); }
   function hudFlash() { $('#gameLayer').classList.add('hud'); clearTimeout(hudT); hudT = setTimeout(() => $('#gameLayer').classList.remove('hud'), 3000); }
   $('#gameLayer').addEventListener('mousemove', hudFlash);
 
@@ -522,6 +525,7 @@
   window.addEventListener('message', (e) => {
     if (e.origin !== location.origin || !e.data || e.data.jd !== 'out' || !L.inGame) return;
     const m = e.data.msg;
+    if (m.k === 'hud') return hudToggle();
     if (m.k === 'frame-ready') {
       const g = startMsg.game;
       (L.cheatP || Promise.resolve()).then(() => toFrame({ k: 'boot', cfg: { game: g, romUrl: L.rom.url, biosUrl: needsBios(g) ? gUrl(`bios/${g.system}`) : '', slot: L.me.slot, host: isHost(), slots: activeSlots(), names: slotNames(), autoCoin: startMsg.autoCoin, cheats: isHost() ? cheatCodes() : [] } }));

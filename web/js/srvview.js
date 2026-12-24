@@ -100,6 +100,7 @@
       if (o.info) this.info(o.info);
     },
     info(info) { S.info = info; if (S.on) setupDecoder(); },
+    press: (i, v) => { if (v) unlock(); press(i, v); },
     tap(i) { press(i, 1); setTimeout(() => press(i, 0), 110); },
     tier(t) { if (t === S.tier) return; S.tier = t; if (S.on) setupDecoder(); },
     slot(n) { if (n !== S.slot) { for (const i of S.keys) press(i, 0); S.keys.clear(); } S.slot = n; },

@@ -464,6 +464,13 @@
       P.cues = [...txt.matchAll(/((?:\d+:)?\d\d:\d\d\.\d+)\s+-->\s+((?:\d+:)?\d\d:\d\d\.\d+)[^\n]*\n([\s\S]*?)(?:\n\n|$)/g)].map((m) => ({ a: ts(m[1]), b: ts(m[2]), t: m[3].replace(/<[^>]+>/g, '').trim() }));
     }
     function drawSub(t) { const c = (P.cues || []).find((x) => t >= x.a && t <= x.b); const s = c ? c.t : ''; if ($('#vSubs').textContent !== s) $('#vSubs').textContent = s; }
+    // the iPhone's full-screen player only shows the video, so the subtitles go along as its own
+    let tt = null;
+    v.addEventListener('webkitbeginfullscreen', () => {
+      if (!(P.cues || []).length) return; tt = tt || v.addTextTrack('subtitles', 'Subtitles', lang); while (tt.cues && tt.cues.length) tt.removeCue(tt.cues[0]);
+      for (const c of P.cues) if (c.b > P.offset) try { tt.addCue(new VTTCue(Math.max(0, c.a - P.offset), c.b - P.offset, c.t)); } catch {} tt.mode = 'showing';
+    });
+    v.addEventListener('webkitendfullscreen', () => { if (tt) tt.mode = 'disabled'; });
     function pickSub() {
       modal(`<h2>Subtitles</h2><div class="list">${[{ id: '', label: 'Off' }, ...info.subs].map((s) => `<button class="li nav${(P.sub?.id || '') === s.id ? ' on' : ''}" data-sid="${s.id}">${esc(s.label)}</button>`).join('')}</div>`, (m) => {
         $$('[data-sid]', m).forEach((b) => b.onclick = () => { loadSub(info.subs.find((s) => s.id === b.dataset.sid) || null); closeModal(); });

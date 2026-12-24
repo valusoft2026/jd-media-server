@@ -23,8 +23,28 @@
       players = o.players || [];
       if (o.slot >= 2) $('#title').textContent = `${o.title} · Player ${o.slot}`; else if (o.slot === 0) $('#title').textContent = `${o.title} · watching`;
       frame.src = o.url;
-      frame.onload = () => { msg.hidden = true; frame.focus(); setTimeout(hideBar, 2500); };
+      frame.onload = () => { msg.hidden = true; touchPad(o); frame.focus(); setTimeout(hideBar, 2500); };
     } catch (e) { show('No game is running', e.message === 'login' ? '' : 'Start one from a game page in JD'); }
+  }
+
+  // Phones and tablets: the on-screen buttons show up to the stream as an ordinary controller
+  function touchPad(o) {
+    if (!window.JDTouch.touch || o.slot === 0) return;
+    let w; try { w = frame.contentWindow; if (!w.navigator) return; } catch { return; }
+    const B = { 0: 0, 8: 1, 1: 2, 9: 3, 10: 4, 11: 5, 12: 6, 13: 7, 2: 8, 3: 9, 14: 10, 15: 11, 4: 12, 5: 13, 6: 14, 7: 15 };       // RetroArch number → standard controller button
+    const val = new Array(24).fill(0);
+    const pad = { jd: true, id: 'JD touch controls (STANDARD GAMEPAD Vendor: 045e Product: 028e)', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
+    const real = w.navigator.getGamepads.bind(w.navigator);
+    w.navigator.getGamepads = () => { const l = [...real()].filter(Boolean); return l.length ? real() : [pad, null, null, null]; };
+    const ev = new w.Event('gamepadconnected'); Object.defineProperty(ev, 'gamepad', { value: pad }); w.dispatchEvent(ev);
+    window.JDTouch.mount({
+      system: P, color: '#374151', menu: () => (bar.classList.contains('hide') ? showBar() : hideBar()),
+      press(i, v) {
+        val[i] = v; pad.timestamp = performance.now();
+        if (i >= 16) { const a = (i - 16) >> 1, b = 16 + a * 2; pad.axes[a] = (val[b] - val[b + 1]) / 0x7fff; return; }
+        const n = B[i]; if (n === undefined) return; pad.buttons[n] = { pressed: !!v, touched: !!v, value: v ? 1 : 0 };
+      }
+    });
   }
 
   // The bar slides away while you play; move the mouse to the top (or press Esc twice) to bring it back
@@ -38,6 +58,7 @@
   addEventListener('keydown', (e) => { if (e.key === 'Escape') showBar(); });
   frame.addEventListener('mouseenter', () => { if (!bar.matches(':hover')) t = setTimeout(hideBar, 800); });
 
+  if (!window.JDPageFull) $('#fsBtn').hidden = true;
   $('#fsBtn').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
   $('#backBtn').onclick = () => { location.href = gameId ? `/#/game/${gameId}` : '/'; };
   $('#stopBtn').onclick = async () => {

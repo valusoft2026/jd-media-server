@@ -79,6 +79,9 @@
     fetch(`/api/arcade/games/${cfg.id}/played`, { method: 'POST' });
     started = true;
     setTimeout(wireCheats, 300);
+    // phones and tablets: on-screen buttons made for this console
+    if (window.JDTouch.touch) setTimeout(() => { try { window.EJS_emulator.menu.close(); } catch {} }, 250);
+    window.JDTouch.mount({ system: cfg.ejs, core: cfg.core, color: cfg.color, menu: openMenu, press: (i, v) => { const g = window.EJS_emulator.gameManager; if (g && menu.hidden) g.simulateInput(0, i, v); else if (g && !v) g.simulateInput(0, i, 0); } });
     // Arcade: free play — pressing Start drops a coin in first, so nobody ever runs out of credits
     if (cfg.arcade && localStorage.getItem('jd.freeplay') !== '0') {
       const gm = window.EJS_emulator.gameManager, raw = gm.simulateInput.bind(gm);
@@ -117,8 +120,7 @@
   const menu = document.createElement('div');
   menu.className = 'quit pmenu'; menu.hidden = true;
   menu.innerHTML = `<div class="quit-card"><b style="font-size:22px">Paused</b>
-    <button data-a="resume">▶ Resume</button><button data-a="games">Save &amp; back to the game</button><button data-a="system">Save &amp; back to ${cfg.systemName.replace(/[<>&]/g, '')} games</button><button data-a="home">Save &amp; go Home</button><button data-a="nosave">Quit without saving</button>
-    <span>Esc / B: resume · ↑ ↓ and Enter / A: choose</span></div>`;
+    <button data-a="resume">▶ Resume</button><button data-a="games">Save &amp; back to the game</button><button data-a="system">Save &amp; back to ${cfg.systemName.replace(/[<>&]/g, '')} games</button><button data-a="home">Save &amp; go Home</button><button data-a="nosave">Quit without saving</button>${window.JDTouch.touch ? '<button data-a="emu">Emulator options</button>' : '<span>Esc / B: resume · ↑ ↓ and Enter / A: choose</span>'}</div>`;
   document.body.appendChild(menu);
   const items = [...menu.querySelectorAll('button')];
   let sel = 0, wasPaused = false;
@@ -133,6 +135,7 @@
   function closeMenu() { menu.hidden = true; const e = emu(); if (e && e.paused && !wasPaused && e.togglePlaying) e.togglePlaying(); }
   function choose(a) {
     if (a === 'resume') return closeMenu();
+    if (a === 'emu') { closeMenu(); const e = emu(); if (e && e.menu) e.menu.open(true); return; }
     if (a === 'nosave') { location.href = `/#/game/${cfg.id}`; return; }
     menu.hidden = true;
     saveAndQuit(a === 'home' ? '/#/' : a === 'system' ? `/#/system/${cfg.system}` : `/#/game/${cfg.id}`);
