@@ -77,6 +77,7 @@ function space() {
 }
 const fullText = (sp) => !sp.online ? 'The recording drive isn’t connected' : sp.why === 'disk' ? 'The recording drive is full. Delete some recordings to make room' : `Recordings have reached the ${settings().limitGB} GB limit. Delete some to make room`;
 function removeJob(j) {
+  dropWatch(j.id);
   if (j.file && j.status === 'done') fs.rmSync(j.file, { force: true });
   try { if (j.file) fs.rmdirSync(path.dirname(j.file)); } catch {}         // only goes if it's empty
   // a series remembers what it already recorded, so a deleted episode doesn't come back with the next repeat
@@ -99,6 +100,23 @@ function makeRoom(bytes) {
   return sp;
 }
 
+// ---------- watching while it records ----------
+const { TsIndex, playlist } = require('./tsindex');
+const watch = new Map();      // job id -> { base, parts: [TsIndex], over, seen }
+function watchOf(id, base) {
+  if (!watch.has(id)) watch.set(id, { base, parts: partsOf(base).map((f) => new TsIndex(f)), over: false, seen: 0 });
+  return watch.get(id);
+}
+// The pieces go once the finished file is there, unless someone is still watching them
+function dropWatch(id) {
+  const w = watch.get(id); if (!w) return;
+  watch.delete(id); clearInterval(w.timer);
+  const j = getJob(id);
+  if (w.over && (!j || !j.file || j.file.endsWith('.mp4'))) for (const f of partsOf(w.base)) fs.rmSync(f, { force: true });
+}
+const recorded = (id) => { const w = watch.get(id); return w ? Math.round(w.parts.reduce((n, x) => n + x.secs(), 0)) : 0; };
+setInterval(() => { for (const id of running.keys()) { const w = watch.get(id), x = w && w.parts[w.parts.length - 1]; if (x) x.read().catch(() => {}); } }, 3000).unref();
+
 // ---------- recording ----------
 function startJob(j) {
   const s = settings();
@@ -116,6 +134,8 @@ function runPart(id) {
   if (!st) return;
   if (!ch) return finalize(id);
   const n = partsOf(st.base).length + 1, ts = n === 1 ? `${st.base}.ts` : `${st.base}.part${n}.ts`;
+  const w = watchOf(id, st.base), ix = w.parts[n - 1] = new TsIndex(ts);
+  for (const x of w.parts.slice(0, -1)) x.end().catch(() => {});
   const h = headersFor(ch);
   // tick() ends it on time (the end can move while recording: "keep recording"); -t is only a safety stop
   const secs = Math.round((Math.max(MAX, j.stop - Date.now()) + MAX + 3600e3) / 1000);
@@ -130,8 +150,9 @@ function runPart(id) {
   proc.on('close', () => {
     st.proc = null;
     const ran = Date.now() - st.began, cur = getJob(id), got = sizeOf(ts) > 64 * 1024;
-    if (!got) fs.rmSync(ts, { force: true });
-    else db.prepare('UPDATE dvr_jobs SET secs = COALESCE(secs, 0) + ? WHERE id = ?').run(Math.round(ran / 1000), id);
+    if (!got) { fs.rmSync(ts, { force: true }); if (w.parts[n - 1] === ix) w.parts.length = n - 1; }
+    else ix.end().catch(() => {});
+    if (got) db.prepare('UPDATE dvr_jobs SET secs = COALESCE(secs, 0) + ? WHERE id = ?').run(Math.round(ran / 1000), id);
     if (!cur || st.stopping || cur.status !== 'recording' || Date.now() > cur.stop - 20e3) return finalize(id);
     st.strikes = got && ran > 15e3 ? 0 : st.strikes + 1;
     const byHand = cur.start === cur.created && !partsOf(st.base).length;       // someone is waiting for an answer: don't keep trying for minutes
@@ -151,6 +172,7 @@ function finalize(id) {
   running.delete(id);
   const j = getJob(id), parts = partsOf(st.base), total = parts.reduce((n, f) => n + sizeOf(f), 0);
   if (!j || total < 512 * 1024) {
+    watch.delete(id);
     for (const f of parts) fs.rmSync(f, { force: true });
     try { fs.rmdirSync(path.dirname(st.base)); } catch {}
     if (j) db.prepare("UPDATE dvr_jobs SET status = 'failed', file = NULL, error = ? WHERE id = ?").run(st.note || (st.stopping && !st.err ? 'Stopped before anything was recorded' : st.err.trim().split('\n').pop() || 'The channel didn’t send anything'), id);
@@ -165,10 +187,12 @@ function finalize(id) {
   const end = (code) => {
     if (over) return; over = true;
     let out = parts.reduce((a, b) => (sizeOf(b) > sizeOf(a) ? b : a));
-    if (code === 0 && sizeOf(mp4) > 0) { for (const f of parts) fs.rmSync(f, { force: true }); out = mp4; } else fs.rmSync(mp4, { force: true });
+    const w = watch.get(id), using = w && Date.now() - w.seen < 10 * 60e3;
+    if (code === 0 && sizeOf(mp4) > 0) { if (!using) for (const f of parts) fs.rmSync(f, { force: true }); out = mp4; } else fs.rmSync(mp4, { force: true });
     fs.rmSync(list, { force: true });
     const sz = sizeOf(out);
     db.prepare("UPDATE dvr_jobs SET status = 'done', file = ?, size = ?, error = ? WHERE id = ?").run(out, sz, st.note || null, id);
+    if (w) { w.over = true; if (!using) dropWatch(id); else w.timer = setInterval(() => { if (Date.now() - w.seen > 30 * 60e3) dropWatch(id); }, 60e3).unref(); }
     console.log(`[dvr] finished ${j.title} (${Math.round(sz / 1048576)} MB${parts.length > 1 ? `, ${parts.length} pieces joined` : ''})`);
     const rule = j.rule_id && db.prepare('SELECT keep FROM dvr_rules WHERE id = ?').get(j.rule_id);
     if (rule?.keep) for (const x of db.prepare("SELECT * FROM dvr_jobs WHERE rule_id = ? AND status = 'done' AND locked = 0 ORDER BY start DESC LIMIT -1 OFFSET ?").all(j.rule_id, rule.keep)) { try { removeJob(x); console.log(`[dvr] ${x.title}: only the newest ${rule.keep} are kept, deleted ${stamp(x.start)}`); } catch {} }
@@ -240,13 +264,15 @@ for (const j of db.prepare("SELECT * FROM dvr_jobs WHERE status IN ('recording',
   else if (!base || base === j.file) db.prepare("UPDATE dvr_jobs SET status = 'failed', error = 'The server restarted while recording' WHERE id = ?").run(j.id);
   else { running.set(j.id, { base, strikes: 0, err: '' }); setTimeout(() => finalize(j.id), 8000).unref(); }
 }
+// pieces someone was still watching when the server stopped
+for (const j of db.prepare("SELECT file FROM dvr_jobs WHERE status = 'done' AND file LIKE '%.mp4' ORDER BY id DESC LIMIT 100").all()) { try { if (sizeOf(j.file) > 0) for (const f of partsOf(j.file.slice(0, -4))) fs.rmSync(f, { force: true }); } catch {} }
 setInterval(tick, 20e3).unref();
 setTimeout(tick, 5000).unref();
 
 // ---------- API ----------
 const r = express.Router();
 const json = express.json();
-const row = (j, u) => ({ ...j, file: undefined, hasFile: !!(j.file && j.status === 'done'), mine: j.user_id === u.id || u.role === 'admin' });
+const row = (j, u) => ({ ...j, file: undefined, hasFile: !!(j.file && j.status === 'done'), watch: j.status === 'recording' || j.status === 'saving' ? recorded(j.id) : 0, mine: j.user_id === u.id || u.role === 'admin' });
 r.get('/', (req, res) => {
   const jobs = db.prepare("SELECT * FROM dvr_jobs WHERE status NOT IN ('cancelled','gone','skipped') ORDER BY CASE status WHEN 'recording' THEN 0 WHEN 'scheduled' THEN 1 ELSE 2 END, CASE WHEN status = 'scheduled' THEN start ELSE -start END LIMIT 500").all();
   const rules = db.prepare('SELECT r.*, c.name channel FROM dvr_rules r LEFT JOIN tv_channels c ON c.id = r.channel_id ORDER BY r.title').all();
@@ -371,6 +397,24 @@ r.post('/:id/lock', (req, res) => {
   if (j.user_id !== req.user.id && req.user.role !== 'admin') return res.status(403).json({ error: 'Not yours' });
   db.prepare('UPDATE dvr_jobs SET locked = ? WHERE id = ?').run(j.locked ? 0 : 1, j.id);
   res.json({ locked: !j.locked });
+});
+// A recording that's still being made, as a stream you can skip through from the first minute to right now
+r.get('/:id/watch.m3u8', async (req, res) => {
+  const id = Number(req.params.id), w = watch.get(id);
+  if (!w || (!w.over && !['recording', 'saving'].includes(getJob(id)?.status))) return res.status(404).end();
+  w.seen = Date.now();
+  const x = w.parts[w.parts.length - 1]; if (x) await x.read().catch(() => {});
+  res.setHeader('Cache-Control', 'no-store');
+  res.type('application/vnd.apple.mpegurl').send(playlist(w.parts, w.over));
+});
+r.get('/:id/seg/:part/:n.ts', (req, res) => {
+  const w = watch.get(Number(req.params.id)), x = w && w.parts[Number(req.params.part)], s = x && x.segs[Number(req.params.n)];
+  if (!s || !x.pat || !x.pmt || !fs.existsSync(x.file)) return res.status(404).end();
+  w.seen = Date.now();
+  res.writeHead(200, { 'Content-Type': 'video/mp2t', 'Content-Length': s.len + x.pat.length + x.pmt.length, 'Cache-Control': 'private, max-age=3600' });
+  res.write(x.pat); res.write(x.pmt);
+  const f = fs.createReadStream(x.file, { start: s.off, end: s.off + s.len - 1 });
+  f.on('error', () => res.destroy()); res.on('close', () => f.destroy()); f.pipe(res);
 });
 r.get('/:id/file', (req, res) => {
   const j = db.prepare('SELECT * FROM dvr_jobs WHERE id = ?').get(Number(req.params.id));
