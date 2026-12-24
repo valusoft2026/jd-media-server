@@ -67,8 +67,9 @@ const partsOf = (base) => { const l = []; for (let i = 1; i < 500; i++) { const 
 const perHour = () => { const x = db.prepare("SELECT SUM(size) b, SUM(secs) s FROM dvr_jobs WHERE status = 'done' AND secs > 300").get(); return x.s > 1800 ? (x.b / x.s) * 3600 : 3 * GB; };
 function space() {
   const s = settings();
-  let used = db.prepare("SELECT COALESCE(SUM(size), 0) n FROM dvr_jobs WHERE status = 'done'").get().n;
-  if (disk.online) for (const st of running.values()) used += partsOf(st.base).reduce((n, f) => n + sizeOf(f), 0);
+  const inside = s.folder + path.sep;        // the limit is for this folder: recordings left on another drive don't count
+  let used = db.prepare("SELECT COALESCE(SUM(size), 0) n FROM dvr_jobs WHERE status = 'done' AND substr(file, 1, ?) = ?").get(inside.length, inside).n;
+  if (disk.online) for (const st of running.values()) if (st.base.startsWith(inside)) used += partsOf(st.base).reduce((n, f) => n + sizeOf(f), 0);
   const limit = s.limitGB * GB, byDisk = disk.known && disk.online ? disk.free - s.reserveGB * GB : Infinity, byLimit = limit ? limit - used : Infinity;
   const left = Math.min(byDisk, byLimit), rate = perHour();
   const next = db.prepare("SELECT COALESCE(SUM(stop - MAX(start, ?)), 0) n FROM dvr_jobs WHERE status IN ('scheduled','recording') AND open = 0 AND start < ?").get(Date.now(), Date.now() + 48 * 3600e3).n;
@@ -88,10 +89,9 @@ function makeRoom(bytes) {
   let sp = space();
   if (s.whenFull !== 'oldest' || !sp.online || sp.left === null || sp.left > bytes) return sp;
   for (const j of db.prepare("SELECT * FROM dvr_jobs WHERE status = 'done' AND locked = 0 ORDER BY start").all()) {
-    const here = !!j.file && j.file.startsWith(s.folder + path.sep);
-    if (!here && !(sp.limit && sp.limit - sp.used <= bytes)) continue;     // on another drive: deleting it wouldn't help
+    if (!j.file || !j.file.startsWith(s.folder + path.sep)) continue;     // on another drive: deleting it wouldn't help
     try { removeJob(j); } catch { continue; }
-    if (here) disk.free += j.size || 0;
+    disk.free += j.size || 0;
     console.log(`[dvr] deleted the oldest recording to make room: ${j.title} (${Math.round((j.size || 0) / 1048576)} MB)`);
     sp = space();
     if (sp.left === null || sp.left > bytes) break;
@@ -383,12 +383,17 @@ r.get('/drives', auth.requireAdmin, async (req, res) => {
   const { folder } = settings(), out = [];
   await Promise.all(require('../../core/drives').drives(require('../../core/config').BROWSE_ROOTS).map(async (d) => {
     try { await within(fs.promises.access(d.path, fs.constants.W_OK), 2500); if (d.network) { const f = await within(fs.promises.statfs(d.path), 2500); d.size = f.blocks * f.bsize; d.free = f.bavail * f.bsize; } } catch { return; }
-    if (d.size) out.push({ name: d.name, path: d.path, size: d.size, free: d.free, network: d.network, on: folder === d.path || folder.startsWith(d.path + '/') });
+    let dev = d.path; try { dev = (await within(fs.promises.stat(d.path), 2500)).dev; } catch {}
+    if (d.size) out.push({ name: d.name, path: d.path, dev, size: d.size, free: d.free, network: d.network, on: folder === d.path || folder.startsWith(d.path + '/') });
   }));
   // a drive inside another one: only the closest is the one in use
   const best = out.filter((d) => d.on).sort((a, b) => b.path.length - a.path.length)[0];
   for (const d of out) d.on = d === best;
-  res.json(out.sort((a, b) => a.name.localeCompare(b.name)));
+  // the same disk seen through several folders (/home, /media, /mnt are often all the main drive): show it once
+  const one = new Map();
+  for (const d of out.sort((a, b) => b.on - a.on || a.path.localeCompare(b.path))) { const k = d.network ? d.path : `${d.dev}`; if (one.has(k)) one.get(k).main = true; else one.set(k, d); }
+  for (const d of one.values()) { d.inside = d.on ? folder.slice(d.path.replace(/\/$/, '').length + 1) : ''; delete d.dev; }
+  res.json([...one.values()].sort((a, b) => b.on - a.on || a.name.localeCompare(b.name)));
 });
 r.put('/settings', auth.requireAdmin, json, async (req, res) => {
   const b = req.body || {};
