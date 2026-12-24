@@ -127,3 +127,8 @@
 .gask { position: absolute; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(0,0,0,.6); } .gask .panel { text-align: center; padding: 26px 32px; max-width: 420px; } .gask .btn:focus { outline: 3px solid var(--accent, #4fd1c5); outline-offset: 3px; }
 
 .cheatlist { touch-action: pan-y; }
+
+.gcheats .panel { width: min(760px, 92vw); max-width: none; max-height: 88vh; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; }
+.gclist { overflow: auto; display: flex; flex-direction: column; gap: 6px; padding: 4px; min-height: 0; }
+.gcheats [data-done] { flex: none; } .gclist .btn { flex: none; justify-content: flex-start; text-align: left; gap: 12px; white-space: normal; }
+.gclist i { flex: none; width: 20px; height: 20px; box-sizing: border-box; border: 2px solid currentColor; border-radius: 6px; opacity: .7; } .gclist .is i { opacity: 1; background: #2ecc71; border-color: #2ecc71; }

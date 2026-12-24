@@ -1,1 +1,1 @@
-bash clients/android/test/cheats.sh
+bash clients/android/test/rec.sh

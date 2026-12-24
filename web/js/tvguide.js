@@ -254,13 +254,32 @@
       <div class="tip">${x.full ? (x.whenFull === 'oldest' ? 'Everything left is marked Keep. ' : '') + 'New recordings can’t start until you delete some.' : `Room for ${h}. ${gb(x.free)} free on the drive.`}${short ? ` <b>The shows coming up need about ${gb(x.need)}. ${x.whenFull === 'oldest' ? 'The oldest recordings will be deleted to fit them.' : 'Delete some to fit them all.'}</b>` : ''}</div></div>`;
   }
   const rec = { sort: sessionStorage.getItem('jd.recsort') || 'new', open: new Set() };
+  function recPlayer(j, url, at) {
+    const rec = at !== undefined;
+    const m = JD.modal(`<h2>${esc(j.title)}${rec ? ' <span class="state warn">REC</span>' : ''}</h2><video controls autoplay playsinline style="width:min(80vw,1100px);max-width:100%;max-height:62vh;border-radius:12px;background:#000"></video>
+      <div class="actions" style="flex-wrap:wrap"><button class="btn nav" data-by="-30">−30 s</button><button class="btn primary nav" data-pp>Pause</button><button class="btn nav" data-by="30">+30 s</button><button class="btn nav" data-by="300">+5 min</button>${rec ? '<button class="btn nav" data-live>Go to live</button>' : ''}<button class="btn nav" data-close>Close</button></div>`);
+    m.classList.add('wide');
+    const v = $('video', m), end = () => (v.seekable.length ? v.seekable.end(v.seekable.length - 1) : v.duration || 0), pp = $('[data-pp]', m);
+    let hls = null;
+    if (rec && window.Hls?.isSupported()) {
+      hls = new window.Hls({ startPosition: at, maxBufferLength: 40, backBufferLength: 60 });
+      let tries = 0; hls.on(window.Hls.Events.ERROR, (e, d) => { if (!d.fatal) return; if (tries++ > 5) return toast('This recording can’t be played here until it’s finished', 6000); d.type === 'mediaError' ? hls.recoverMediaError() : setTimeout(() => hls.startLoad(), 2000); });
+      hls.loadSource(url); hls.attachMedia(v);
+    } else { v.src = url; if (rec) v.addEventListener('loadedmetadata', () => { v.currentTime = at; }, { once: true }); }
+    v.onplay = v.onpause = () => { pp.textContent = v.paused ? 'Play' : 'Pause'; };
+    pp.onclick = () => (v.paused ? v.play().catch(() => {}) : v.pause());
+    $$('[data-by]', m).forEach((b) => b.onclick = () => { v.currentTime = Math.max(0, Math.min(end() - (rec ? 8 : 1), v.currentTime + Number(b.dataset.by))); });
+    if (rec) $('[data-live]', m).onclick = () => { v.currentTime = Math.max(0, end() - 8); v.play().catch(() => {}); };
+    pp.focus();
+    new MutationObserver((l, o) => { if (m.isConnected) return; o.disconnect(); if (hls) hls.destroy(); v.pause(); v.removeAttribute('src'); v.load(); }).observe(document.body, { childList: true });
+  }
   async function recordingsPage(focus) {
     if (typeof focus !== 'string') { setCrumbs([['Live TV', '#/tv'], ['Recordings', '']]); setGlow(null); backdrop(''); }
     const d = await api('/api/dvr'), y = scrollY;
     if (!location.hash.startsWith('#/tv/recordings')) return;
     const STATE = { recording: ['REC', 'warn'], saving: ['SAVING', ''], scheduled: ['SCHEDULED', ''], done: ['READY', 'ok'], failed: ['FAILED', 'warn'] };
     const item = (j, sub) => `<div class="li${sub ? ' sub' : ''}"><span class="state ${STATE[j.status]?.[1] || ''}">${STATE[j.status]?.[0] || j.status}</span><div class="grow"><b>${esc(j.title)}</b><div class="tip">${esc(j.channel || '')} · ${when(j.start)}${j.sub ? ' · ' + esc(j.sub) : ''}${j.status === 'done' && j.size ? ' · ' + gb(j.size) : ''}${j.error ? ` · <span style="color:var(--warn)">${esc(j.error)}</span>` : ''}</div></div>
-      ${j.hasFile ? `<button class="btn small primary nav" data-play="${j.id}">▶ Play</button>${native() ? '' : `<a class="btn small nav" href="/api/dvr/${j.id}/file" download>Download</a>`}${j.mine ? `<button class="btn small nav${j.locked ? ' on' : ''}" data-lock="${j.id}" title="Never deleted automatically">${j.locked ? '★ Kept' : '☆ Keep'}</button>` : ''}` : ''}${j.mine && j.status !== 'saving' ? `<button class="btn small nav" data-del="${j.id}">${j.status === 'recording' ? 'Stop' : j.status === 'scheduled' ? 'Cancel' : j.status === 'failed' ? 'Clear' : 'Delete'}</button>` : ''}</div>`;
+      ${j.watch ? `<button class="btn small primary nav" data-watch="${j.id}" data-at="0">▶ Watch from start</button><button class="btn small nav" data-watch="${j.id}" data-at="live">Watch live</button>` : ''}${j.hasFile ? `<button class="btn small primary nav" data-play="${j.id}">▶ Play</button>${native() ? '' : `<a class="btn small nav" href="/api/dvr/${j.id}/file" download>Download</a>`}${j.mine ? `<button class="btn small nav${j.locked ? ' on' : ''}" data-lock="${j.id}" title="Never deleted automatically">${j.locked ? '★ Kept' : '☆ Keep'}</button>` : ''}` : ''}${j.mine && j.status !== 'saving' ? `<button class="btn small nav" data-del="${j.id}">${j.status === 'recording' ? 'Stop' : j.status === 'scheduled' ? 'Cancel' : j.status === 'failed' ? 'Clear' : 'Delete'}</button>` : ''}</div>`;
     const of = (...s) => d.jobs.filter((j) => s.includes(j.status));
     const sec = (t, l) => (l.length ? `<h3 class="svh">${t}</h3><div class="list">${l.map((j) => item(j)).join('')}</div>` : '');
     // what's recorded, one line per show
@@ -282,10 +301,14 @@
     if (typeof focus === 'string') { scrollTo(0, y); (view.querySelector(focus) || view.querySelector('.list .nav') || view.querySelector('.nav'))?.focus({ preventScroll: true }); }
     const run = (sel, fn) => $$(sel).forEach((b) => b.onclick = async () => { try { const f = await fn(b); if (f !== false) recordingsPage(f || sel); } catch (e) { toast(esc(e.message), 6000); } });
     const job = (b, k) => d.jobs.find((x) => x.id === Number(b.dataset[k]));
-    $$('[data-play]').forEach((b) => b.onclick = () => {
-      const j = job(b, 'play');
-      const m = JD.modal(`<h2>${esc(j.title)}</h2><video src="/api/dvr/${j.id}/file" controls autoplay playsinline style="width:min(80vw,1100px);max-height:70vh;border-radius:12px;background:#000"></video><div class="actions"><button class="btn nav" data-close>Close</button></div>`);
-      m.querySelector('video').focus();
+    $$('[data-play]').forEach((b) => b.onclick = () => recPlayer(job(b, 'play'), `/api/dvr/${b.dataset.play}/file`));
+    // still recording: start at the beginning or right now, and skip anywhere in between
+    $$('[data-watch]').forEach((b) => b.onclick = async () => {
+      const j = job(b, 'watch'), url = `/api/dvr/${j.id}/watch.m3u8`, n = (await api('/api/dvr')).jobs.find((x) => x.id === j.id);
+      if (!n || !n.watch) { toast('This recording just finished'); return recordingsPage('[data-play]'); }
+      const at = b.dataset.at === 'live' ? Math.max(0, n.watch - 12) : 0, N = window.JDNative;
+      if (native() && N && N.playVideo) return N.playVideo(JSON.stringify({ kind: 'video', url, title: j.title, sub: `${j.channel || ''} · still recording`, hasVideo: true, position: at }));
+      recPlayer(j, url, at);
     });
     run('[data-sort]', (b) => { rec.sort = b.dataset.sort; sessionStorage.setItem('jd.recsort', rec.sort); return `[data-sort="${rec.sort}"]`; });
     run('[data-more]', () => { rec.all = !rec.all; });
@@ -363,26 +386,47 @@
     view.innerHTML = '<div class="tip" style="padding:20px">Looking at your drives…</div>';
     const [c, drives] = await Promise.all([api('/api/dvr/settings'), api('/api/dvr/drives')]);
     if (!location.hash.startsWith('#/tv/dvr')) return;
-    const save = async (b, sel) => { try { await api('/api/dvr/settings', { method: 'PUT', body: JSON.stringify(b) }); toast('Saved'); await dvrPage(); $(sel)?.focus(); } catch (e) { toast(esc(e.message), 7000); } };
-    const sizes = [0, 50, 100, 250, 500, 1000, 2000]; if (!sizes.includes(c.limitGB)) sizes.push(c.limitGB);
+    const save = async (b, sel) => { try { await api('/api/dvr/settings', { method: 'PUT', body: JSON.stringify(b) }); toast('Saved'); JD.closeModal(); await dvrPage(); $(sel)?.focus(); return true; } catch (e) { toast(esc(e.message), 7000); } };
+    const short = (d) => (d.main ? 'Main drive of this computer' : d.name.split('/').filter(Boolean).pop() || d.name);
     const lab = (n) => (n >= 1000 ? n / 1000 + ' TB' : n + ' GB');
     const stepper = (k, t, v, lo, hi, unit) => `<div class="li"><div class="grow"><b>${t}</b></div><button class="btn small nav" data-k="${k}" data-v="${Math.max(lo, v - 1)}" data-w="-" aria-label="Less">−</button><b class="stepv">${v}${unit}</b><button class="btn small nav" data-k="${k}" data-v="${Math.min(hi, v + 1)}" data-w="+" aria-label="More">+</button></div>`;
     view.innerHTML = `<div class="listhead"><h1>Drive & space</h1><a class="chip nav" href="#/tv/recordings">● Recordings</a></div>${spaceHtml(c.space)}
-      <h3 class="svh">Which drive</h3><div class="tip">Recordings go to <code>${esc(c.folder)}</code>. Ones you already have stay where they are and still play.</div>
-      <div class="list" style="margin-top:10px">${drives.map((d, i) => `<button class="li fshow nav" data-d="${i}"><div class="grow"><b>${esc(d.name)}</b><div class="tip">${gb(d.free)} free of ${gb(d.size)}${d.network ? ' · network drive' : ''}</div><i class="dbar${d.free / d.size < 0.1 ? ' hot' : ''}"><b style="width:${Math.round((1 - d.free / d.size) * 100)}%"></b></i></div>${d.on ? '<span class="state ok">IN USE</span>' : ''}</button>`).join('') || '<div class="tip">JD can’t see a separate drive it may write to. You can still pick a folder.</div>'}</div>
+      <h3 class="svh">Recording folder</h3><div class="list"><button class="li fshow nav" id="dNow"><div class="grow"><b>${esc(c.folder)}</b><div class="tip">Size limit: ${c.limitGB ? lab(c.limitGB) : 'none, it may fill the drive'} · JD always leaves ${lab(c.reserveGB)} free on the drive</div></div><span class="btn small" style="pointer-events:none">Change</span></button></div>
+      <h3 class="svh">Choose a drive</h3><div class="tip">Pick one, then name the folder and set how big it may get. JD makes the folder if it isn’t there. Recordings you already have stay where they are and still play.</div>
+      <div class="list" style="margin-top:10px">${drives.map((d, i) => `<button class="li fshow nav" data-d="${i}"><div class="grow"><b>${esc(short(d))}${d.on ? ' <span class="state ok">IN USE</span>' : ''}</b><div class="tip">${gb(d.free)} free of ${gb(d.size)}${d.network ? ' · network drive' : ''} · ${esc(d.name)}</div><i class="dbar${d.free / d.size < 0.1 ? ' hot' : ''}"><b style="width:${Math.round((1 - d.free / d.size) * 100)}%"></b></i></div></button>`).join('') || '<div class="tip">JD can’t see a separate drive it may write to. You can still pick a folder.</div>'}</div>
       <div class="field"><button class="btn small nav" id="dPick">Pick a folder instead…</button></div>
-      <h3 class="svh">Space limit for recordings</h3><div class="tip">JD also always leaves ${lab(c.reserveGB)} free on the drive. An hour of HD TV is about 2–4 GB.</div>
-      <div class="seg wrap" id="dLim">${sizes.sort((a, b) => a - b).map((n) => `<button class="nav${n === c.limitGB ? ' on' : ''}" data-l="${n}">${n ? lab(n) : 'No limit'}</button>`).join('')}<button class="nav" data-l="x">Other…</button></div>
       <h3 class="svh">When it’s full</h3><div class="list"><button class="li fshow nav" data-f="stop"><div class="grow"><b>Stop, and let me choose what to delete</b><div class="tip">Nothing is ever deleted by itself.</div></div>${c.whenFull !== 'oldest' ? '<span class="state ok">ON</span>' : ''}</button>
         <button class="li fshow nav" data-f="oldest"><div class="grow"><b>Delete the oldest recordings to make room</b><div class="tip">Ones marked ★ Keep always stay.</div></div>${c.whenFull === 'oldest' ? '<span class="state ok">ON</span>' : ''}</button></div>
       <h3 class="svh">Recording</h3><div class="list">${stepper('padBefore', 'Start early', c.padBefore, 0, 30, ' min')}${stepper('padAfter', 'Keep going after the show', c.padAfter, 0, 60, ' min')}${stepper('maxAtOnce', 'Channels recorded at once', c.maxAtOnce, 1, 6, '')}${stepper('reserveGB', 'Always leave free on the drive', c.reserveGB, 0, 1000, ' GB').replace(/data-v="[\d.]+" data-w="-"/, `data-v="${Math.max(0, c.reserveGB - 5)}" data-w="-"`).replace(/data-v="[\d.]+" data-w="\+"/, `data-v="${c.reserveGB + 5}" data-w="+"`)}</div>`;
-    $$('[data-d]').forEach((b) => b.onclick = () => { const d = drives[Number(b.dataset.d)]; if (!d.on) save({ folder: d.path.replace(/\/$/, '') + '/JD Recordings' }, `[data-d="${b.dataset.d}"]`); });
-    $('#dPick').onclick = () => window.JDMedia.folderBrowser('Where should recordings go?', 'Pick a folder with plenty of space. An hour of HD TV is about 2–4 GB.', async (p) => { await api('/api/dvr/settings', { method: 'PUT', body: JSON.stringify({ folder: p }) }); JD.closeModal(); toast('Saved'); dvrPage(); });
-    $$('[data-l]').forEach((b) => b.onclick = () => {
-      if (b.dataset.l !== 'x') return save({ limitGB: Number(b.dataset.l) }, `[data-l="${b.dataset.l}"]`);
-      const m = JD.modal(`<h2>Space limit</h2><div class="field"><input class="inp nav" id="dOwn" type="number" min="1" value="${c.limitGB || ''}" placeholder="GB" data-autofocus><button class="btn primary nav" id="dOwnOk">Save</button></div>`);
-      $('#dOwnOk', m).onclick = () => { const n = Number($('#dOwn', m).value); if (!(n > 0)) return toast('Type a number of GB'); JD.closeModal(); save({ limitGB: n }, `[data-l="${n}"]`); };
-    });
+    $$('[data-d]').forEach((b) => b.onclick = () => setUp(drives[Number(b.dataset.d)], `[data-d="${b.dataset.d}"]`));
+    $('#dNow').onclick = () => setUp(drives.find((d) => d.on && d.inside), '#dNow');
+    // one step: the folder on that drive (made if it isn't there) and how big it may get
+    function setUp(d, back) {
+      const most = Math.floor((d ? d.size : c.space.size || 1e15) / 1e9);
+      const sizes = [50, 100, 250, 500, 1000, 2000, 4000, 8000].filter((n) => n < most), own = c.limitGB && !sizes.includes(c.limitGB);
+      let lim = c.limitGB;
+      const m = JD.modal(`<h2>${d ? `Record to ${esc(short(d))}` : 'Recording folder'}</h2>${d ? `<div class="tip">${gb(d.free)} free of ${gb(d.size)}</div>
+        <label class="tip" style="display:block;margin-top:14px">Folder (JD makes it if it isn’t there)</label><div class="field" style="margin-top:6px"><input class="inp nav" id="dName" style="flex:1" maxlength="200" value="${esc(d.on && d.inside ? d.inside : 'JD Recordings')}"></div>` : `<div class="tip">${esc(c.folder)}</div>`}
+        <label class="tip" style="display:block;margin-top:14px">How big may this folder get? An hour of HD TV is about 2–4 GB.</label>
+        <div class="seg wrap" id="dLim" style="border-radius:22px">${[0, ...sizes].map((n) => `<button class="nav${n === lim ? ' on' : ''}" data-l="${n}">${n ? lab(n) : 'No limit'}</button>`).join('')}</div>
+        <div class="field"><input class="inp nav" id="dOwn" type="number" min="1" style="width:150px" value="${own ? c.limitGB : ''}" placeholder="Other size"><span class="tip">GB</span></div>
+        <div class="actions"><button class="btn nav" data-close>Cancel</button><button class="btn primary nav" id="dOk">Save</button></div>`);
+      const mark = () => $$('[data-l]', m).forEach((b) => b.classList.toggle('on', Number(b.dataset.l) === lim));
+      $$('[data-l]', m).forEach((b) => b.onclick = () => { lim = Number(b.dataset.l); $('#dOwn', m).value = ''; mark(); });
+      $('#dOwn', m).oninput = (e) => { const n = Number(e.target.value); lim = n > 0 ? n : 0; mark(); };
+      $('#dOk', m).onclick = () => {
+        const b = { limitGB: lim };
+        if (most && lim > most) return toast(`That’s bigger than the drive (${lab(most)})`);
+        if (d) {
+          const n = $('#dName', m).value.split('/').map((x) => x.trim()).filter((x) => x && x !== '.' && x !== '..').join('/');
+          if (!n) return toast('Give the folder a name');
+          b.folder = d.path.replace(/\/$/, '') + '/' + n;
+        }
+        save(b, back);
+      };
+      ($('.on', m) || $('#dOk', m)).focus();
+    }
+    $('#dPick').onclick = () => window.JDMedia.folderBrowser('Where should recordings go?', 'Pick a folder with plenty of space. An hour of HD TV is about 2–4 GB.', async (p) => { await api('/api/dvr/settings', { method: 'PUT', body: JSON.stringify({ folder: p }) }); JD.closeModal(); toast('Saved'); await dvrPage(); $('#dNow').click(); });
     $$('[data-f]').forEach((b) => b.onclick = () => save({ whenFull: b.dataset.f }, `[data-f="${b.dataset.f}"]`));
     $$('[data-k]').forEach((b) => b.onclick = () => save({ [b.dataset.k]: Number(b.dataset.v) }, `[data-k="${b.dataset.k}"][data-w="${b.dataset.w}"]`));
   }

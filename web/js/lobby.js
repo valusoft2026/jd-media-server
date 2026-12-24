@@ -496,11 +496,25 @@
   function askLeave() {
     if ($('#modal')) return closeAsk();
     const m = document.createElement('div'); m.id = 'modal'; m.className = 'gask';
-    m.innerHTML = `<div class="panel"><h2>${isHost() ? 'End the game?' : 'Leave the game?'}</h2><p class="tip">${isHost() && activeSlots().length > 1 ? 'It ends for everyone.' : 'The game keeps running until you choose.'}</p><button class="btn primary nav" data-stay>Keep playing</button> <button class="btn nav" data-go>${isHost() ? 'End game' : 'Leave game'}</button></div>`;
+    m.innerHTML = `<div class="panel"><h2>${isHost() ? 'End the game?' : 'Leave the game?'}</h2><p class="tip">${isHost() && activeSlots().length > 1 ? 'It ends for everyone.' : 'The game keeps running until you choose.'}</p><button class="btn primary nav" data-stay>Keep playing</button> ${isHost() ? '<button class="btn nav" data-cheats>Cheats</button> ' : ''}<button class="btn nav" data-go>${isHost() ? 'End game' : 'Leave game'}</button></div>`;
     $('#gameLayer').appendChild(m);
     m.querySelector('[data-stay]').onclick = closeAsk;
     m.querySelector('[data-go]').onclick = () => { closeAsk(); $('#leaveGame').click(); };
+    if (isHost()) m.querySelector('[data-cheats]').onclick = askCheats;
     m.querySelector('[data-stay]').focus();
+  }
+  // The cheat list for a controller or remote (the side panel is made for a mouse)
+  async function askCheats() {
+    const m = $('#modal'); if (!m) return;
+    m.classList.add('gcheats');
+    m.innerHTML = '<div class="panel"><h2>Cheats</h2><p class="tip">Looking for cheats for this game…</p></div>';
+    if (!C.list.length || C.game !== startMsg.game.id) await loadCheats(startMsg.game);
+    if (!m.isConnected) return;
+    m.innerHTML = `<div class="panel"><h2>Cheats</h2>${C.list.length ? '' : `<p class="tip">${C.source === 'offline' ? 'The hub couldn’t get online to look for cheats.' : 'No cheats found for this game.'}</p>`}
+      <button class="btn primary nav" data-done>Keep playing</button><div class="gclist">${C.list.slice(0, 400).map((c) => `<button class="btn nav ${C.on.has(c.key) ? 'is' : ''}" data-gc="${esc(c.key)}"><i></i>${esc(c.desc)}</button>`).join('')}</div></div>`;
+    m.querySelector('[data-done]').onclick = closeAsk;
+    m.querySelectorAll('[data-gc]').forEach((b) => b.onclick = () => { const c = C.list.find((x) => x.key === b.dataset.gc), on = !C.on.has(c.key); b.classList.toggle('is', on); setCheat(c, on); });
+    m.querySelector('[data-gc], [data-done]').focus();
   }
   window.JDGameBack.wire({ playing: () => L.inGame, tap: (i) => (L.stream ? JDStream.tap(i) : toFrame({ k: 'tap', i })), back: askLeave });
   let comboAt = 0;
@@ -568,6 +582,14 @@
     $('#cheatBtn').textContent = C.on.size ? `Cheats (${C.on.size})` : 'Cheats';
   }
   const cheatCodes = () => C.list.filter((c) => C.on.has(c.key)).map((c) => c.code);
+  function setCheat(c, on) {
+    if (on) C.on.add(c.key); else C.on.delete(c.key);
+    toFrame({ k: 'cheats', list: cheatCodes() });
+    if (L.stream) { send({ type: 'srv-cheats', list: cheatCodes() }); L.cheatsOn = cheatCodes().length; updateWho(); }
+    send({ type: 'chat', text: `${on ? 'turned on' : 'turned off'} cheat: ${c.desc}` });
+    fetch(`/api/arcade/cheats/${C.game}/enabled`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: [...C.on] }) });
+    $('#cheatBtn').textContent = C.on.size ? `Cheats (${C.on.size})` : 'Cheats';
+  }
   function renderCheats() {
     const q = $('#cheatQ').value.trim().toLowerCase();
     const list = C.list.filter((c) => !q || c.desc.toLowerCase().includes(q));
@@ -575,13 +597,7 @@
     $('#cheatList').innerHTML = list.slice(0, 400).map((c) => `<label class="${C.on.has(c.key) ? 'on' : ''}"><input type="checkbox" data-ck="${esc(c.key)}" ${C.on.has(c.key) ? 'checked' : ''}><span>${esc(c.desc)}</span>${c.custom && c.mine ? `<button class="x" data-del="${esc(c.key)}" title="Delete">✕</button>` : ''}</label>`).join('') || '<div class="tip">Nothing matches.</div>';
     $$('#cheatList [data-ck]').forEach((b) => b.onchange = () => {
       const c = C.list.find((x) => x.key === b.dataset.ck);
-      if (b.checked) C.on.add(c.key); else C.on.delete(c.key);
-      b.parentElement.classList.toggle('on', b.checked);
-      toFrame({ k: 'cheats', list: cheatCodes() });
-      if (L.stream) { send({ type: 'srv-cheats', list: cheatCodes() }); L.cheatsOn = cheatCodes().length; updateWho(); }
-      send({ type: 'chat', text: `${b.checked ? 'turned on' : 'turned off'} cheat: ${c.desc}` });
-      fetch(`/api/arcade/cheats/${C.game}/enabled`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: [...C.on] }) });
-      $('#cheatBtn').textContent = C.on.size ? `Cheats (${C.on.size})` : 'Cheats';
+      b.parentElement.classList.toggle('on', b.checked); setCheat(c, b.checked);
     });
     $$('#cheatList [data-del]').forEach((b) => b.onclick = async (e) => { e.preventDefault(); await fetch(`/api/arcade/cheats/${C.game}/${b.dataset.del.slice(2)}`, { method: 'DELETE' }); C.on.delete(b.dataset.del); await loadCheats({ id: C.game }); renderCheats(); toFrame({ k: 'cheats', list: cheatCodes() }); });
   }
