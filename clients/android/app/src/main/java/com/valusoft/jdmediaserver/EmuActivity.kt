@@ -278,7 +278,8 @@ class EmuActivity : ComponentActivity() {
     private fun release() { for ((k, p) in down.toList()) send(KeyEvent.ACTION_UP, k, p); for (p in 0..3) view?.sendMotionEvent(LibretroDroid.MOTION_SOURCE_DPAD, 0f, 0f, p) }
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
-        val down = e.action == KeyEvent.ACTION_DOWN; val first = down && e.repeatCount == 0; val k = e.keyCode; val pad = isPad(e.device)
+        val down = e.action == KeyEvent.ACTION_DOWN; val first = down && e.repeatCount == 0; val pad = isPad(e.device)
+        val k = if (e.keyCode == KeyEvent.KEYCODE_BACK && MainActivity.backIsB(e.device)) KeyEvent.KEYCODE_BUTTON_B else e.keyCode       // a controller whose B says "Back"
         if (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN || k == KeyEvent.KEYCODE_VOLUME_MUTE) return super.dispatchKeyEvent(e)
         if (menu.visibility == View.VISIBLE) {
             when (k) {

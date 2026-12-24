@@ -58,7 +58,7 @@
         <div class="tip">This product uses the TMDB API but is not endorsed or certified by TMDB.</div></div>` : ''}
 
       <div class="panel"><h3>${photos ? 'Photo libraries' : 'Video libraries'}</h3>
-        <div class="tip">${photos ? 'Folders added here only show their pictures — any videos in the same folders stay out of Photos (add the folder to Home videos for those).' : 'Movies and TV get posters and info; Home videos are sorted by date. Folders added here only show their videos — pictures in the same folders stay out.'} A file found in two places shows once.</div>
+        <div class="tip">${photos ? 'Folders added here only show their pictures — any videos in the same folders stay out of Photos (add the folder to Home videos for those).' : 'Movies and TV get posters and info; Home videos are sorted by date. Folders added here only show their videos — pictures in the same folders stay out.'} A file found in two places shows once. Add as many folders as you like: they all go into the same library.</div>
         <div class="list" style="margin-top:10px">${mine.map((l) => `<div class="libbox">
           <div class="li"><span class="state ok">${esc(KIND[l.kind])}</span><div class="grow"><b>${esc(l.name)}</b><div class="tip">${l.count.toLocaleString()} ${l.kind === 'tv' ? 'shows' : l.kind === 'photos' ? 'photos' : 'videos'}</div></div>
             ${admin ? `<button class="btn small nav" data-addsrc="${l.id}">＋ Folder</button>${cl.remotes.length ? `<button class="btn small nav" data-addcloud="${l.id}">＋ Cloud folder</button>` : ''}<button class="btn small nav" data-renlib="${l.id}">Rename</button><button class="btn small danger nav" data-dellib="${l.id}">Remove</button>` : ''}</div>
@@ -66,7 +66,7 @@
             <div class="grow"><code>${esc(s.mode === 'cloud' ? `${s.remote}:${s.path || '/'}` : s.path)}</code><div class="tip">${s.files.toLocaleString()} files${s.tags.length ? ' · tags: ' + s.tags.map(esc).join(', ') : ''}</div></div>
             ${admin ? `<button class="btn small nav" data-tagsrc="${s.id}" data-tags="${esc(s.tags.join(', '))}">Tags</button><button class="btn small nav" data-delsrc="${s.id}">${JD.icon(JD.I.trash)}</button>` : ''}</div>`).join('')}
         </div>`).join('') || '<div class="tip">None yet.</div>'}</div>
-        ${admin ? `<div class="field"><button class="btn small primary nav" id="newLib">＋ New ${photos ? 'photo' : 'video'} library</button></div>` : ''}</div>
+        ${admin ? `<div class="field"><button class="btn small primary nav" id="newLib">＋ Add ${photos ? 'photos' : 'videos'}</button></div>` : ''}</div>
 
       ${photos ? `<div class="panel"><h3>Immich (optional)</h3>
         <div class="tip">Already use Immich? Show its library here too — photos stay in Immich. Get an API key in Immich → Account settings → API keys.</div>
@@ -105,18 +105,18 @@
       $('#imOn').onchange = async (e) => { $('#imF').hidden = !e.target.checked; if (!e.target.checked) { await api('/api/immich/settings', { method: 'PUT', body: JSON.stringify({ enabled: false }) }); toast('Immich hidden'); window.JDSpine?.refresh(); } };
       $('#imS').onclick = async () => { try { const r = await api('/api/immich/settings', { method: 'PUT', body: JSON.stringify({ enabled: true, url: $('#imU').value, key: $('#imK').value }) }); toast(`Connected to Immich${r.user ? ' as ' + esc(r.user) : ''}`); re(); } catch (e) { toast(esc(e.message), 9000); } };
     }
-    if (scan.running || scan.copy?.running) setTimeout(() => { if (location.hash.includes(`/settings/${tab}`)) again(); }, 4000);
+    if (scan.running || scan.copy?.running) setTimeout(() => { if (location.hash.includes(`/settings/${tab}`) && !document.getElementById('modal')) again(); }, document.documentElement.classList.contains('tv') ? 8000 : 4000);
   }
 
-  function newLibrary(photos, done) {
-    const kinds = photos ? ['photos'] : ['movies', 'tv', 'home', 'other'];
-    let kind = kinds[0];
-    modal(`<h2>New ${photos ? 'photo' : 'video'} library</h2>
-      ${photos ? '' : `<div class="seg" id="nlK">${kinds.map((k) => `<button class="nav${k === kind ? ' on' : ''}" data-k="${k}">${KIND[k]}</button>`).join('')}</div>`}
-      <div class="field"><input class="inp nav" id="nlN" placeholder="Name" value="${photos ? 'Photos' : 'Movies'}"></div>
-      <div class="actions"><button class="btn primary nav" id="nlGo">Create</button><button class="btn nav" data-close>Cancel</button></div>`, (m) => {
-      $$('#nlK button', m).forEach((b) => b.onclick = () => { kind = b.dataset.k; $$('#nlK button', m).forEach((x) => x.classList.toggle('on', x === b)); $('#nlN', m).value = KIND[kind]; });
-      $('#nlGo', m).onclick = async () => { const r = await api('/api/media/libraries', { method: 'POST', body: JSON.stringify({ kind, name: $('#nlN', m).value }) }); closeModal(); const libs = await api('/api/media/libraries'); addFolder(libs.find((l) => l.id === r.id), libs, done); };
+  // Pick what it is, then the folder. There is one Movies, one TV, one Home videos and one Photos: new folders join it.
+  async function newLibrary(photos, done) {
+    const libs = await api('/api/media/libraries'), pick = (kind, name) => { closeModal(); addFolder(kind !== 'other' && libs.find((l) => l.kind === kind) || { id: null, kind, name: name || KIND[kind] }, libs, done); };
+    if (photos) return pick('photos');
+    modal(`<h2>What are you adding?</h2><div class="kinds">${['movies', 'tv', 'home', 'other'].map((k) => `<button class="btn nav" data-k="${k}">${KIND[k]}</button>`).join('')}</div>
+      <div class="field" id="nlO" hidden><input class="inp nav" id="nlN" maxlength="60" placeholder="Name for the menu, like Sermons"><button class="btn primary nav" id="nlGo">Next</button></div>
+      <div class="actions"><button class="btn nav" data-close>Cancel</button></div>`, (m) => {
+      $$('[data-k]', m).forEach((b) => b.onclick = () => { if (b.dataset.k !== 'other') return pick(b.dataset.k); $('#nlO', m).hidden = false; $('#nlN', m).focus(); });
+      $('#nlGo', m).onclick = () => { const n = $('#nlN', m).value.trim(); if (!n) return toast('Type a name first'); const have = libs.find((l) => l.kind === 'other' && l.name.toLowerCase() === n.toLowerCase()); if (have) { closeModal(); return addFolder(have, libs, done); } pick('other', n); };
     });
   }
 
@@ -135,6 +135,7 @@
         if ($('#mbUp', m)) $('#mbUp', m).onclick = () => go(r.parent);
         $('#mbGo', m).disabled = !r.path;
         onRender && onRender(r, m);
+        if (document.documentElement.classList.contains('tv') && !document.activeElement?.closest('.dirs, .path')) $('.dir', m)?.focus({ preventScroll: true });
       } catch (e) { toast(esc(e.message)); }
     };
     $('#mbGo', m).onclick = async () => { try { await onPick(cur, m, last); } catch (e) { toast(esc(e.message), 7000); } };
@@ -149,6 +150,7 @@
     let how = 'link';
     folderBrowser(`Add a folder to ${lib.name}`, `JD only picks up ${photos ? 'pictures' : 'videos'} from it.${lib.kind === 'movies' ? ' Best: one folder per movie named like <code>Movie Name (2010)</code>.' : lib.kind === 'tv' ? ' Best: <code>Show Name/Season 1/Show Name - S01E02.mkv</code>.' : ''}`, async (p, m) => {
       const tags = $('#afT', m).value;
+      if (!lib.id) lib.id = (await api('/api/media/libraries', { method: 'POST', body: JSON.stringify({ kind: lib.kind, name: lib.name }) })).id;      // only now, so backing out leaves nothing behind
       const r = await api(`/api/media/libraries/${lib.id}/sources`, { method: 'POST', body: JSON.stringify({ path: p, copy: how === 'copy', tags }) });
       const also = $('#afAlso', m);
       if (also && !also.hidden && $('#afAlsoC', m).checked && $('#afAlsoL', m).value) await api(`/api/media/libraries/${$('#afAlsoL', m).value}/sources`, { method: 'POST', body: JSON.stringify({ path: p, copy: how === 'copy', tags }) });

@@ -12,6 +12,7 @@ const scanner = require('./modules/arcade/scanner');
 const scraper = require('./modules/arcade/scraper');
 const party = require('./modules/party/party');
 const { BY_ID } = require('./modules/arcade/systems');
+require('./modules/media/db'); require('./modules/media/onelib').join();      // before anything reads the libraries
 const media = require('./modules/media/routes');
 const mediaScanner = require('./modules/media/scanner');
 const tv = require('./modules/media/tv');

@@ -9,6 +9,8 @@
 var on=f?f==='1':app||/JDTV|AFT[A-Z]|; ?TV\b|Android TV|GoogleTV|BRAVIA|SMART-TV|SmartTV|Tizen|Web0S|CrKey/.test(U);
 if(app||(/Windows NT|Macintosh|X11|CrOS/.test(U)&&!/JDTV|AFT[A-Z]|BRAVIA|SMART-TV|SmartTV|Tizen|Web0S|CrKey/.test(U)))D.classList.add('desk');
 if(app&&N.layout)N.layout(on);
+/* sizes picked in Settings > General > Screen sizes, for this screen only */
+[['--fs','jd.size.text'],['--bs','jd.size.btn'],['--ss','jd.size.stage']].forEach(function(x){var v=parseFloat(localStorage.getItem(x[1]));if(v>0.5&&v<2.5)D.style.setProperty(x[0],v)});if(localStorage.getItem('jd.size.stage')==='full')D.classList.add('stfull');
 if(on){D.classList.add('tv');var w=window.innerWidth||screen.width;if(w<1200||w>1400)document.querySelector('meta[name=viewport]').setAttribute('content','width=1280, initial-scale='+(w/1280).toFixed(3)+', viewport-fit=cover');}}catch(e){}})();</script>
 <meta name="theme-color" content="#07090F">
 <title>JD Media Server</title>

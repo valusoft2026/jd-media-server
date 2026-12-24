@@ -162,6 +162,12 @@
     if (edge(1)) closeMenu();
   }
 
+  window.JDGameBack.wire({
+    playing: () => true,
+    tap: (i) => { const g = emu() && emu().gameManager; if (!menu.hidden) return closeMenu(); if (g) { g.simulateInput(0, i, 1); setTimeout(() => g.simulateInput(0, i, 0), 110); } },
+    back: () => (menu.hidden ? openMenu() : closeMenu())
+  });
+
   // ---- HUD shows on mouse move ----
   let hudTimer;
   const showHud = () => { document.body.classList.add('hud-on'); clearTimeout(hudTimer); hudTimer = setTimeout(() => document.body.classList.remove('hud-on'), 2500); };

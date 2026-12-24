@@ -479,7 +479,7 @@
   function leaveGame(reason) {
     clearTimeout(L.syncT); L.syncT = null;
     if (!L.inGame) return;
-    L.inGame = false;
+    L.inGame = false; closeAsk();
     $('#statBtn').hidden = true; $('#sstats').hidden = true;
     if (L.stream) { JDStream.stop(); L.stream = false; $('#streamView').hidden = true; $('#streamWait').hidden = true; $('#gameFrame').hidden = false; L.room.srvInfo = null; }
     $('#gameFrame').src = 'about:blank';
@@ -489,6 +489,24 @@
     renderAll();
   }
   $('#leaveGame').onclick = () => { if (isHost()) send({ type: 'end' }); else leaveGame('You left the game — you can rejoin the next one.'); };
+  // Back, Esc, or holding Select + Start on a controller: ask before leaving, so no single button ends the game
+  window.JDGameOn = () => !!L.inGame;
+  const closeAsk = () => { const m = $('#modal'); if (m) m.remove(); };
+  function askLeave() {
+    if ($('#modal')) return closeAsk();
+    const m = document.createElement('div'); m.id = 'modal'; m.className = 'gask';
+    m.innerHTML = `<div class="panel"><h2>${isHost() ? 'End the game?' : 'Leave the game?'}</h2><p class="tip">${isHost() && activeSlots().length > 1 ? 'It ends for everyone.' : 'The game keeps running until you choose.'}</p><button class="btn primary nav" data-stay>Keep playing</button> <button class="btn nav" data-go>${isHost() ? 'End game' : 'Leave game'}</button></div>`;
+    $('#gameLayer').appendChild(m);
+    m.querySelector('[data-stay]').onclick = closeAsk;
+    m.querySelector('[data-go]').onclick = () => { closeAsk(); $('#leaveGame').click(); };
+    m.querySelector('[data-stay]').focus();
+  }
+  window.JDGameBack.wire({ playing: () => L.inGame, tap: (i) => (L.stream ? JDStream.tap(i) : toFrame({ k: 'tap', i })), back: askLeave });
+  let comboAt = 0;
+  setInterval(() => {
+    const on = L.inGame && navigator.getGamepads && [...navigator.getGamepads()].some((p) => p && p.buttons[8]?.pressed && p.buttons[9]?.pressed);
+    if (!on) comboAt = 0; else if (!comboAt) comboAt = Date.now(); else if (Date.now() - comboAt > 800 && comboAt !== Infinity) { comboAt = Infinity; if (!$('#modal')) askLeave(); }
+  }, 100);
   $('#coinBtn').onclick = () => { if (L.stream) { send({ type: 'si', i: 2, v: 1 }); setTimeout(() => send({ type: 'si', i: 2, v: 0 }), 120); } else toFrame({ k: 'coin' }); };
   $('#fsBtn').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : $('#gameLayer').requestFullscreen()).catch(() => {});
   let hudT;

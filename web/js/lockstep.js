@@ -30,6 +30,7 @@
     const m = e.data.msg;
     if (m.k === 'boot') return boot(m.cfg);
     if (m.k === 'coin') return coin();
+    if (m.k === 'tap') { if (gm) { gm.simulateInput(0, m.i, 1); setTimeout(() => gm.simulateInput(0, m.i, 0), 110); } return; }
     if (m.k === 'autocoin') { if (cfg) cfg.autoCoin = !!m.on; return; }
     if (m.k === 'active') { roster = m.slots.slice(); if (cfg && cfg.host && begun && String(roster) !== String(active.filter((x) => !away.has(x)))) resync('Players changed'); return; }
     if (m.k === 'names') { if (cfg) cfg.names = m.names; return; }

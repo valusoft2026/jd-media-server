@@ -126,9 +126,9 @@ export function stage(box, { items, kind = 'screens', start = 0, lite = false, o
   const canvas = box.querySelector('canvas'), dock = box.querySelector('.st-dock'), links = [...dock.querySelectorAll('a')];
   const title = box.querySelector('.st-info h1'), sub = box.querySelector('.st-info small');
   let gl;
-  try { gl = new T.WebGLRenderer({ canvas, alpha: true, antialias: !lite, powerPreference: 'high-performance' }); } catch { return null; }
+  try { gl = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' }); } catch { return null; }
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(42, 1.8, 0.1, 80), wall = new T.Group(); scene.add(wall);
-  const cons = kind === 'consoles', W = lite ? 640 : 1024, PW = cons ? 3.3 : 3.75, PH = cons ? PW * 2 / 3 : PW * 9 / 16, PY = cons ? PH / 2 + 0.33 : PH / 2 + 0.1;
+  const cons = kind === 'consoles', W = lite ? 960 : 1024, PW = cons ? 3.3 : 3.75, PH = cons ? PW * 2 / 3 : PW * 9 / 16, PY = cons ? PH / 2 + 0.33 : PH / 2 + 0.1;
   let byPointer = 0, cur = start, at = start, want = start, hover = 0, tiltX = 0, tiltY = 0, mx = 0, my = 0, dead = false, raf = 0, seen = true, fly = null, dist = 7.4;
   const media = kind === 'media', flap = media ? new T.PlaneGeometry(FW, FF).translate(0, FF / 2, 0) : null, backGeo = media ? new T.PlaneGeometry(FW, FH).translate(0, FH / 2, 0) : null, snapGeo = media ? new T.PlaneGeometry(1.95, 1.29) : null;
   const geo = new T.PlaneGeometry(PW, PH), glowGeo = new T.PlaneGeometry(1, 1), nodes = [];
@@ -139,9 +139,9 @@ export function stage(box, { items, kind = 'screens', start = 0, lite = false, o
     const it = items[i], g = n.g, mesh = (geom, z) => { const m = new T.Mesh(geom, new T.MeshBasicMaterial({ transparent: true, opacity: 0, alphaTest: 0.04, side: T.DoubleSide })); m.position.z = z; m.userData.i = i; g.add(m); return m; };
     const put = (m, c) => { m.material.map = texture(c); m.material.needsUpdate = true; n.maps.push(m.material.map); };
     n.maps = []; n.folder = true; n.back = mesh(backGeo, -0.1); n.face = mesh(flap, 0.12); n.face.position.y = n.back.position.y = 0.06; n.mat = n.face.material; n.snaps = [];
-    put(n.back, folderBack(it, lite ? 384 : 768)); put(n.face, folderFront(it, lite ? 768 : 1024)); n.born = performance.now();
+    put(n.back, folderBack(it, lite ? 512 : 768)); put(n.face, folderFront(it, 1024)); n.born = performance.now();
     if (!lite) { n.mir = new T.Mesh(flap, mirrorMat(n.mat.map)); n.mir.scale.y = -1; n.mir.position.set(0, -0.06, 0.12); g.add(n.mir); }
-    (it.pics || []).slice(0, 3).forEach((src, k, l) => snapPic(src, lite ? 256 : 640).then((c) => {
+    (it.pics || []).slice(0, 3).forEach((src, k, l) => snapPic(src, lite ? 420 : 640).then((c) => {
       if (!c || dead || nodes[i] !== n) return;
       const m = mesh(snapGeo, 0.06 - k * 0.045); put(m, c); m.userData.k = k - (l.length - 1) / 2; m.userData.born = performance.now(); n.snaps.push(m); n.born2 = m.userData.born; kick();
     }));
@@ -184,7 +184,7 @@ export function stage(box, { items, kind = 'screens', start = 0, lite = false, o
     dust = new T.Points(g, new T.PointsMaterial({ map: glowTex(), size: 0.055, color: '#cfe0ff', transparent: true, opacity: 0.55, blending: T.AdditiveBlending, depthWrite: false })); scene.add(dust);
   }
 
-  let bw = 0, bh = 0, scale = lite ? 1 : Math.min(devicePixelRatio || 1, 2);
+  let bw = 0, bh = 0, scale = Math.min(devicePixelRatio || 1, lite ? 1.5 : 2);      // (a TV page is 1280 wide on a 1920 screen: 1.5 draws every dot)
   function size() {
     const w = box.clientWidth, h = box.clientHeight; if (!w || !h || (w === bw && h === bh)) return;
     bw = w; bh = h; gl.setPixelRatio(scale); gl.setSize(w, h, false); cam.aspect = w / h;
@@ -247,7 +247,7 @@ export function stage(box, { items, kind = 'screens', start = 0, lite = false, o
     if (moved < 50) return;
     const avg = slow / 36; moved = 8; slow = 0;
     if (avg < 48) return;
-    if (level++ < 2) { scale *= 0.66; bw = 0; size(); } else if (avg > 75 && onSlow && localStorage.getItem('jd.3dforce') !== '1') { api.dispose(); onSlow(); }
+    if (level++ < (lite ? 3 : 2)) { scale *= 0.66; bw = 0; size(); } else if (avg > 75 && onSlow && localStorage.getItem('jd.3dforce') !== '1') { api.dispose(); onSlow(); }
   }
   const kick = () => { if (!raf && !dead) { last = performance.now(); raf = requestAnimationFrame(frame); } };
 

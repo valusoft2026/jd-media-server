@@ -8,6 +8,27 @@
   // ---- TV remote: predictable moves. Left/Right stay on the same line, Up/Down go to the nearest line,
   // Left at the edge opens the side menu, and a menu or pop-up keeps the highlight until it's closed.
   let lastPage = null;                                     // where the highlight was before the menu opened
+  // The highlight is always drawn on a TV, whatever moved it there (a controller isn't a "keyboard" to the browser)
+  let lost = null;
+  document.addEventListener('focusin', (e) => {
+    const el = e.target, r = document.documentElement; if (!isTV() || !el.classList) return;
+    if (!r.classList.contains('desk') || r.classList.contains('keys')) el.classList.add('tvf');
+    const d = Object.entries(el.dataset).filter(([k]) => k !== 'wired')[0], sc = el.closest('#modal') || el.closest('#view');
+    lost = sc ? { el, hash: location.hash, id: el.id, d, tag: el.tagName, text: el.textContent.trim().slice(0, 60), n: [...sc.querySelectorAll(SEL)].indexOf(el), modal: sc.id === 'modal', y: scrollY } : null;
+  });
+  document.addEventListener('focusout', (e) => { if (e.target.classList) e.target.classList.remove('tvf'); });
+  document.addEventListener('scroll', () => { if (lost && lost.el.isConnected) lost.y = scrollY; }, { passive: true });
+  // A page that redraws itself (while scanning, after a change) takes the highlighted button away: put the highlight back on the same one
+  new MutationObserver(() => {
+    const L = lost; if (!L || L.el.isConnected || !isTV()) return;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    if (L.hash !== location.hash) { lost = null; return; }
+    const sc = document.getElementById('modal') || document.getElementById('view'); if (!sc || L.modal !== (sc.id === 'modal')) return;
+    const all = [...sc.querySelectorAll(SEL)].filter(visible); if (!all.length) return;
+    const same = (L.id && all.find((x) => x.id === L.id)) || (L.d && all.find((x) => x.tagName === L.tag && x.dataset[L.d[0]] === L.d[1])) || all.find((x) => x.tagName === L.tag && x.textContent.trim().slice(0, 60) === L.text && L.text);
+    const t = same || (L.modal ? all.find((x) => x.closest('.dirs')) || all[0] : sc.querySelector('#stab') ? all[Math.min(L.n, all.length - 1)] : null);
+    if (!t) return; const y = L.y; t.focus({ preventScroll: true }); if (!L.modal) window.scrollTo(0, y);
+  }).observe(document.documentElement, { childList: true, subtree: true });
   const inMenu = () => { const s = document.getElementById('spine'); return s && s.classList.contains('wide') ? s : null; };
   function openMenu() {
     const s = document.getElementById('spine'); if (!s || !document.body.classList.contains('spine')) return false;
@@ -47,6 +68,8 @@
         const sc = d + Math.abs(b.top - a.top) * 0.5;
         if (sc < score && ok(e)) { score = sc; best = e; }
       }
+      if (!best && dir === 'right' && cur.closest('.dirs')) best = scope.querySelector('.actions .btn.primary:not([disabled])');      // straight from the folder list to "Use this folder"
+      if (!best && dir === 'left' && cur.closest('.actions')) best = scope.querySelector('.dirs .dir');
       if (!best && dir === 'left' && scope === document) return openMenu();
     } else {
       const c = near.map(([e, b]) => [e, b, dir === 'up' ? a.top - b.bottom : b.top - a.bottom])
@@ -133,7 +156,10 @@
   }
   function loop(now) {
     const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
-    if (pads.length && document.visibilityState === 'visible') {
+    // while a game is on, the controller belongs to the game (not to the buttons behind it)
+    const game = window.JDGameOn && window.JDGameOn() && !document.getElementById('modal');
+    if (game) for (const k of ['a', 'b', 'y', 'lb', 'rb', 'start', 'home']) held[k] = held[k] || { t: now, last: now };
+    if (!game && pads.length && document.visibilityState === 'visible') {
       const b = (i) => pads.some((p) => p.buttons[i] && p.buttons[i].pressed);
       const ax = (i, s) => pads.some((p) => (p.axes[i] || 0) * s > 0.6);
       const st = {

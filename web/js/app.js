@@ -1006,15 +1006,17 @@ let JD_THEMES = [];
     $$('[data-lv]').forEach((b) => b.onclick = async () => { $$('[data-lv]').forEach((y) => y.classList.toggle('on', y === b)); drawLog(await api('/api/admin/logs?level=' + b.dataset.lv)); });
     if ($('#errLink')) $('#errLink').onclick = (e) => { e.preventDefault(); $('[data-lv="error"]').click(); $('#logBox').scrollIntoView({ behavior: 'smooth' }); };
     // live refresh of the numbers while this page is open (not while typing)
-    srvT = setTimeout(() => { if (document.body.contains(box) && location.hash.startsWith('#/settings/server') && !box.contains(document.activeElement?.closest('input'))) serverPage(box); }, 5000);
+    srvT = setTimeout(() => { if (document.body.contains(box) && location.hash.startsWith('#/settings/server') && !box.contains(document.activeElement?.closest('input'))) serverPage(box); }, document.documentElement.classList.contains('tv') ? 15000 : 5000);
   }
 
+  const SIZES = [['text', 'Text', [['0.9', 'Small'], ['1', 'Normal'], ['1.15', 'Large'], ['1.3', 'Extra large']]], ['btn', 'Buttons', [['0.9', 'Small'], ['1', 'Normal'], ['1.2', 'Large'], ['1.4', 'Extra large']]], ['stage', 'Stage', [['0.8', 'Small'], ['1', 'Normal'], ['1.12', 'Large'], ['full', 'Full screen']]]];
   async function settingsPage(tab) { const _h = location.hash;
     tab = tab || 'general';
     setCrumbs([['Settings', '']]); setGlow(null); backdrop('');
     if (tab === 'movies') tab = 'videos';
     const tabs = [['general', 'General'], ['games', 'Games'], ['videos', 'Videos'], ['livetv', 'Live TV'], ['photos', 'Photos'], ['music', 'Music'], ['devices', 'Devices & remotes'], ['users', 'Users'], ['server', 'Server']].filter(([k]) => (k !== 'users' && k !== 'server') || isAdmin());
-    if (location.hash !== _h) return; view.innerHTML = `<div class="tabs">${tabs.map(([k, n]) => `<a class="chip nav${k === tab ? ' on' : ''}" href="#/settings/${k}">${n}</a>`).join('')}</div><div id="stab"></div>`;
+    if (location.hash !== _h) return;
+    if ($('#stab')?.dataset.tab !== tab) view.innerHTML = `<div class="tabs">${tabs.map(([k, n]) => `<a class="chip nav${k === tab ? ' on' : ''}"${k === tab ? ' data-autofocus' : ''} href="#/settings/${k}">${n}</a>`).join('')}</div><div id="stab" data-tab="${tab}"></div>`;      // the same page again: what's there stays until the new one is ready
     const box = $('#stab');
     if (tab === 'games') return gamesSettings(box);
     if (tab === 'users') return usersSettings(box);
@@ -1028,6 +1030,9 @@ let JD_THEMES = [];
       <div class="panel" style="column-span:all"><h3>Theme</h3><div class="tip">Changes the whole app. Pick one for this screen${isAdmin() ? ', or make it everyone’s default' : ''}.</div>
         <div class="themes">${JD_THEMES.map(([k, n, d, c]) => `<button class="theme nav${(localStorage.getItem('jd.theme') || info.settings.theme) === k ? ' on' : ''}" data-theme-set="${k}"><div class="sw" style="background:linear-gradient(135deg, ${c[0]}, ${c[0]} 55%, ${c[1]})">${c.map((x) => `<i style="background:${x}"></i>`).join('')}</div><b>${n}</b><span>${d}</span></button>`).join('')}</div>
         ${isAdmin() ? `<label class="switch" style="margin-top:12px"><input type="checkbox" class="nav" id="themeAll">Also make it the default for everyone</label>` : ''}</div>
+      <div class="panel" id="sizes"><h3>Screen sizes</h3><div class="tip">Only for this screen. Changes show right away.</div>
+        <div class="sizes">${SIZES.map(([k, n, l]) => `<div><b>${n}</b><div class="seg">${l.map(([v, t]) => `<button class="nav${(localStorage.getItem('jd.size.' + k) || '1') === v ? ' on' : ''}" data-size="${k}:${v}">${t}</button>`).join('')}</div></div>`).join('')}</div>
+        <div class="tip" style="margin-top:12px">Stage is the 3D view. On most 4K TV boxes, app menus are drawn at 1080p and the TV enlarges them; bigger text looks sharper from the couch.</div></div>
       <div class="panel"><h3>3D look</h3><div class="tip">Each screen has its own setting: turn it on for a computer and leave it off for a TV box.</div>
         <div style="margin-top:12px"><b>Home and consoles</b><div class="tip">Home becomes a wall of glowing screens, and your consoles stand on lit pedestals.</div></div>
         <div class="seg" id="d3Seg" style="margin-top:10px">${[['off', 'Off'], ['on', 'On'], ['lite', 'On, lighter']].map(([k, n]) => `<button class="nav${(D3.on() ? D3.pref() : 'off') === k ? ' on' : ''}" data-d3="${k}">${n}</button>`).join('')}</div>
@@ -1048,6 +1053,7 @@ let JD_THEMES = [];
       <div class="panel"><h3>Internet</h3><label class="switch"><input type="checkbox" class="nav" id="netSw" ${info.settings.allowInternet ? 'checked' : ''}>Download cover art and game info automatically</label>
         <div class="tip" style="margin-top:8px">Games always play without internet. This only lets the hub look up art and details for new games.</div></div>` : ''}
       <div class="panel"><h3>About</h3><div class="tip"><b>${esc(info.name)}</b> ${esc(info.version)} · build ${esc(info.build)}<br>Free and open source (GPL-3.0). Emulation by EmulatorJS and libretro cores; art and game info from the libretro database.</div></div></div>`;
+    $$('[data-size]').forEach((b) => b.onclick = () => { const [k, v] = b.dataset.size.split(':'); if (v === '1') localStorage.removeItem('jd.size.' + k); else localStorage.setItem('jd.size.' + k, v); const R = document.documentElement; R.style.setProperty({ text: '--fs', btn: '--bs', stage: '--ss' }[k], v === 'full' ? 1 : v); if (k === 'stage') R.classList.toggle('stfull', v === 'full'); b.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); requestAnimationFrame(() => b.scrollIntoView({ block: 'center' })); });
     $$('[data-d3v]').forEach((b) => b.onclick = () => { localStorage.setItem('jd.3dv', b.dataset.d3v); $$('[data-d3v]').forEach((x) => x.classList.toggle('on', x === b)); toast(b.dataset.d3v === 'off' ? '3D videos off' : '3D videos on. Open Home videos to see it'); });
     $$('[data-d3]').forEach((b) => b.onclick = () => { localStorage.setItem('jd.3d', b.dataset.d3); $$('[data-d3]').forEach((x) => x.classList.toggle('on', x === b)); toast(b.dataset.d3 === 'off' ? '3D look off' : '3D look on. Go to Home to see it'); });
     $$('[data-theme-set]').forEach((b) => b.onclick = async () => {

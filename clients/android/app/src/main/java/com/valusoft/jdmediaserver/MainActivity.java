@@ -171,9 +171,37 @@ public class MainActivity extends Activity {
     }
 
     // ---- remote control ----
+    /** A game (or a lobby) is showing inside the web page. */
+    private boolean onGamePage() {
+        String u = web.getUrl(); if (u == null || !u.startsWith("http")) return false;
+        String p = String.valueOf(Uri.parse(u).getPath());
+        return p.startsWith("/play/") || p.startsWith("/lobby/") || p.startsWith("/streamplay") || p.startsWith("/party-play");
+    }
+    /** Some retro controllers have no B as far as Android knows: theirs arrives as Back. */
+    static boolean backIsB(android.view.InputDevice d) {
+        if (d == null || (d.getSources() & android.view.InputDevice.SOURCE_GAMEPAD) != android.view.InputDevice.SOURCE_GAMEPAD) return false;
+        boolean[] h = d.hasKeys(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B);
+        return h[0] && !h[1];
+    }
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         int k = e.getKeyCode();
+        boolean game = onGamePage();
+        if (game && (k == KeyEvent.KEYCODE_BUTTON_B || k == KeyEvent.KEYCODE_BACK && backIsB(e.getDevice()))) {      // B belongs to the game
+            super.dispatchKeyEvent(k == KeyEvent.KEYCODE_BUTTON_B ? e : new KeyEvent(e.getDownTime(), e.getEventTime(), e.getAction(), KeyEvent.KEYCODE_BUTTON_B, e.getRepeatCount(), e.getMetaState(), e.getDeviceId(), e.getScanCode(), e.getFlags(), e.getSource()));
+            return true;                       // handled either way: Android would otherwise turn B into Back
+        }
+        if (game && k == KeyEvent.KEYCODE_BACK && fullView == null) {
+            if (e.getAction() != KeyEvent.ACTION_UP) return true;
+            // the page opens its own menu; if it has none, Back twice goes back to JD (never out of the app)
+            web.evaluateJavascript("(function(){return !document.dispatchEvent(new CustomEvent('nav:back',{cancelable:true}))})()", (r) -> {
+                if ("true".equals(r)) return;
+                long now = System.currentTimeMillis();
+                if (now - lastBack < 2500) { lastBack = 0; web.loadUrl(prefs.getString("server", "")); }
+                else { android.widget.Toast.makeText(this, "Press Back again to leave", android.widget.Toast.LENGTH_SHORT).show(); lastBack = now; }
+            });
+            return true;
+        }
         if (k == KeyEvent.KEYCODE_BACK || k == KeyEvent.KEYCODE_BUTTON_B) {
             if (e.getAction() != KeyEvent.ACTION_UP) return true;
             if (fullView != null) { chrome.onHideCustomView(); return true; }

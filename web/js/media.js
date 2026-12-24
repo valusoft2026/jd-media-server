@@ -184,7 +184,7 @@
   async function libraryPage(opt) {
     const libs = await api('/api/media/libraries');
     let lib = null, title = 'Videos', kind = null;
-    if (opt.lib) { lib = libs.find((l) => l.id === Number(opt.lib)); title = lib?.name || 'Library'; kind = lib?.kind; }
+    if (opt.lib) { lib = libs.find((l) => l.id === Number(opt.lib)); if (!lib) { location.replace('#/videos'); return; } title = lib?.name || 'Library'; kind = lib?.kind; }
     if (opt.kind) { kind = opt.kind; title = { movies: 'Movies', tv: 'TV shows', home: 'Home videos' }[kind]; }
     if (opt.tag) title = `# ${opt.tag}`;
     if (opt.genre) title = opt.genre;

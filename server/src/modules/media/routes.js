@@ -56,6 +56,8 @@ r.get('/libraries', (req, res) => {
 r.post('/libraries', admin, json, (req, res) => {
   const b = req.body || {};
   if (!KINDS[b.kind]) return res.status(400).json({ error: 'Pick a library type' });
+  const have = require('./onelib').single(b.kind);          // there is only one Movies, one TV, one Home videos, one Photos
+  if (have) return res.json({ id: have.id, existing: true });
   const name = String(b.name || KINDS[b.kind]).trim().slice(0, 60);
   const id = Number(db.prepare('INSERT INTO media_libraries(name, kind, sort, created_at) VALUES(?,?,?,?)').run(name, b.kind, Date.now() % 1e6, Date.now()).lastInsertRowid);
   res.json({ id });
