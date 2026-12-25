@@ -7,7 +7,7 @@
   const SLOT = 30 * 60e3;               // one column = 30 minutes
   const PX = 240;                       // width of 30 minutes
   let hls = null, cur = null, groups = null, timer = null;
-  const st = { group: sessionStorage.getItem('jd.tvg') || '', fav: false, q: '', offset: 0, channels: [], total: 0, start: 0 };
+  const st = { group: sessionStorage.getItem('jd.tvg') || '', fav: false, q: '', offset: 0, channels: [], start: 0 };
 
   function stop() { if (hls) { hls.destroy(); hls = null; } const v = $('#tvV'); if (v) { v.removeAttribute('src'); v.load(); } }
   T.leave = () => { stop(); clearInterval(timer); };
@@ -119,37 +119,108 @@
     cur.favorite = r.favorite; $('#tvFav').textContent = r.favorite ? '★ Favorite' : '☆ Favorite';
   });
 
-  async function load(more) {
-    const qs = new URLSearchParams({ start: st.start, hours: 3, limit: 120, offset: more ? st.channels.length : 0 });
-    if (st.group) qs.set('group', st.group);
-    if (st.fav) qs.set('fav', '1');
-    if (st.q) qs.set('q', st.q);
-    const g = await api(`/api/tv/guide?${qs}`);
-    st.channels = more ? st.channels.concat(g.channels) : g.channels; st.total = g.total;
-    render();
+  // All channels load at once, and what's on them fills in by itself.
+  // Only the rows on (and near) the screen are drawn, so thousands of channels stay quick, even on a small TV box.
+  const ROW = 64, PAGE = 500;
+  let turn = 0, drawn = new Map();
+  /** shift = same channels, another time: stay on the same row. */
+  async function load(shift) {
+    const me = ++turn, box = $('#guide'); if (!box) return;
+    const here = () => me === turn && $('#guide') === box;
+    const get = async (url, body) => {
+      for (let i = 0; ; i++) {
+        try { return await api(url, body && { method: 'POST', body: JSON.stringify(body) }); }
+        catch (e) { if (i > 2 || !here()) throw e; await new Promise((r) => setTimeout(r, 1500 * (i + 1))); }
+      }
+    };
+    try {
+      if (shift === true && st.channels.length) { st.channels.forEach((c) => { c.programs = null; }); frame(); }
+      else {
+        const qs = { names: 1 };
+        if (st.group) qs.group = st.group;
+        if (st.fav) qs.fav = '1';
+        if (st.q) qs.q = st.q;
+        const g = await get(`/api/tv/guide?${new URLSearchParams(qs)}`); if (!here()) return;
+        st.channels = g.channels; box.scrollTop = 0; frame();
+      }
+      // then what's on, for all of them: always the part you're looking at first
+      const list = st.channels, start = st.start;
+      for (;;) {
+        const top = Math.max(0, Math.floor(box.scrollTop / ROW) - 10), ids = [];
+        for (let k = 0; k < list.length && ids.length < (list[top] && !list[top].programs ? 60 : PAGE); k++) { const c = list[(top + k) % list.length]; if (!c.programs) ids.push(c.id); }
+        if (!ids.length) break;
+        const p = (await get('/api/tv/guide/programs', { ids, start, hours: 3 })).programs; if (!here()) return;
+        const at = new Set(ids); for (const c of list) if (at.has(c.id)) c.programs = p[c.id] || [];
+        draw(true);
+      }
+    } catch (e) { if (here()) toast(`Couldn’t load the guide: ${esc(e.message)}`, 6000); }
   }
-  function render() {
+  function frame() {
+    const s = st.start, cols = [...Array(6)].map((_, i) => `<span style="width:${PX}px">${fmtT(s + i * SLOT)}</span>`).join('');
+    const nowX = ((Date.now() - s) / SLOT) * PX, box = $('#guide'), f = document.activeElement?.closest?.('#guide .grow2'), y = box.scrollTop, x = box.scrollLeft;
+    const had = f && { i: Number(f.dataset.i), id: document.activeElement.dataset.ch };
+    box.innerHTML = `<div class="ghead"><span class="gcorner">${new Date(s).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: tz() })}<small id="gCount"></small></span><div class="gtimes">${cols}</div></div>
+      <div class="gbody" id="gBody"><i class="gnow" style="left:calc(var(--chw) + ${nowX}px)"></i>${st.channels.length ? '' : `<div class="empty-state"><p>No channels${st.q ? ' match' : ''}.</p></div>`}</div>`;
+    drawn = new Map(); size(); box.scrollTop = y; box.scrollLeft = x; draw();
+    if (had) $(`#guide .gch[data-ch="${had.id}"]`)?.focus({ preventScroll: true });
+    box.onscroll = () => draw();
+  }
+  function size() {
+    const b = $('#gBody'), n = st.channels.length, c = $('#gCount'); if (!b) return;
+    if (n) b.style.height = `${n * ROW}px`;
+    if (c) c.textContent = `${n.toLocaleString()} channel${n === 1 ? '' : 's'}`;
+  }
+  function rowHtml(c) {
     const s = st.start, end = s + 6 * SLOT;
-    const cols = [...Array(6)].map((_, i) => `<span style="width:${PX}px">${fmtT(s + i * SLOT)}</span>`).join('');
-    const rows = st.channels.map((c) => {
-      const progs = (c.programs || []).filter((p) => p.stop > s && p.start < end).map((p) => {
-        const a = Math.max(p.start, s), b = Math.min(p.stop, end);
-        const now = p.start <= Date.now() && p.stop > Date.now();
-        return `<button class="gp nav${now ? ' now' : ''}" data-ch="${c.id}"${p.start > Date.now() ? ` data-later="${p.start}"` : ''} style="left:${((a - s) / SLOT) * PX}px;width:${Math.max(18, ((b - a) / SLOT) * PX - 4)}px" title="${esc(p.title)} · ${fmtT(p.start)}–${fmtT(p.stop)}"><b>${esc(p.title)}</b><span>${fmtT(p.start)}${p.sub ? ' · ' + esc(p.sub) : ''}</span></button>`;
-      }).join('') || `<button class="gp nav empty" data-ch="${c.id}" style="left:0;width:${6 * PX - 4}px"><b>${esc(c.name)}</b><span>Live · no guide information</span></button>`;
-      return `<div class="grow2"><button class="gch nav${cur?.id === c.id ? ' on' : ''}" data-ch="${c.id}">${c.logo ? `<img loading="lazy" src="${esc(c.logo)}" alt="" onerror="this.remove()">` : ''}<span>${c.number ? `<small>${c.number}</small>` : ''}${esc(c.name)}</span>${c.favorite ? '<i>★</i>' : ''}</button><div class="glane">${progs}</div></div>`;
-    }).join('');
-    const nowX = ((Date.now() - s) / SLOT) * PX;
-    $('#guide').innerHTML = `<div class="ghead"><span class="gcorner">${new Date(s).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: tz() })}</span><div class="gtimes">${cols}</div></div>
-      <div class="gbody">${rows || `<div class="empty-state"><p>No channels${st.q ? ' match' : ''}.</p></div>`}<i class="gnow" style="left:calc(var(--chw) + ${nowX}px)"></i></div>
-      ${st.channels.length < st.total ? `<button class="btn small nav" id="gMore" style="margin:12px">Load more channels (${st.total - st.channels.length} left)</button>` : ''}`;
-    $$('#guide [data-ch]').forEach((b) => {
-      b.onclick = () => {
-        if (b.dataset.later) { const ch = st.channels.find((x) => x.id === Number(b.dataset.ch)); return recordMenu(ch, ch.programs.find((x) => x.start === Number(b.dataset.later))); }
-        return cur?.id === Number(b.dataset.ch) ? $('#tvPlayer').requestFullscreen?.().catch(() => {}) : playChannel(Number(b.dataset.ch));
-      };
-    });
-    if ($('#gMore')) $('#gMore').onclick = () => load(true);
+    const progs = (c.programs || []).filter((p) => p.stop > s && p.start < end).map((p) => {
+      const a = Math.max(p.start, s), b = Math.min(p.stop, end);
+      const now = p.start <= Date.now() && p.stop > Date.now();
+      return `<button class="gp nav${now ? ' now' : ''}" data-ch="${c.id}"${p.start > Date.now() ? ` data-later="${p.start}"` : ''} style="left:${((a - s) / SLOT) * PX}px;width:${Math.max(18, ((b - a) / SLOT) * PX - 4)}px" title="${esc(p.title)} · ${fmtT(p.start)}–${fmtT(p.stop)}"><b>${esc(p.title)}</b><span>${fmtT(p.start)}${p.sub ? ' · ' + esc(p.sub) : ''}</span></button>`;
+    }).join('') || `<button class="gp nav empty" data-ch="${c.id}" style="left:0;width:${6 * PX - 4}px"><b>${esc(c.name)}</b><span>${c.programs ? 'Live · no guide information' : 'Loading…'}</span></button>`;
+    return `<button class="gch nav${cur?.id === c.id ? ' on' : ''}" data-ch="${c.id}">${c.logo ? `<img loading="lazy" src="${esc(c.logo)}" alt="" onerror="this.remove()">` : ''}<span>${c.number ? `<small>${c.number}</small>` : ''}${esc(c.name)}</span>${c.favorite ? '<i>★</i>' : ''}</button><div class="glane">${progs}</div>`;
+  }
+  /** Draw the rows around what's on screen; `again` = the programs changed. */
+  function draw(again) {
+    const box = $('#guide'), body = $('#gBody'); if (!box || !body) return;
+    wireApp();
+    const near = Math.max(box.clientHeight, 500), a = Math.max(0, Math.floor((box.scrollTop - near) / ROW)), z = Math.min(st.channels.length, Math.ceil((box.scrollTop + box.clientHeight + near) / ROW));
+    const f = document.activeElement?.closest?.('#guide .grow2');
+    const need = new Set(), fi = f ? Number(f.dataset.i) : -1;
+    for (let i = a; i < z; i++) need.add(i);
+    if (fi >= 0) for (let i = Math.max(0, fi - 10); i < Math.min(st.channels.length, fi + 11); i++) need.add(i);     // the next rows are there before you get to them
+    for (const [i, el] of drawn) if (!need.has(i)) { el.remove(); drawn.delete(i); }
+    for (const i of need) {
+      const c = st.channels[i]; let el = drawn.get(i);
+      if (el && (!again || el._p === c.programs)) continue;
+      const foc = el && el === f ? document.activeElement : null;
+      if (!el) { el = document.createElement('div'); el.className = 'grow2'; el.dataset.i = i; el.style.top = `${i * ROW}px`; body.append(el); drawn.set(i, el); }
+      el.innerHTML = rowHtml(c); el._p = c.programs;
+      if (foc) (el.querySelector(foc.classList.contains('gch') ? '.gch' : '.gp') || el.querySelector('.gch')).focus({ preventScroll: true });
+    }
+  }
+  document.addEventListener('focusin', (e) => { if (e.target.closest?.('#guide .grow2')) draw(); });
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest?.('#guide [data-ch]'); if (!b) return;
+    const id = Number(b.dataset.ch);
+    if (b.dataset.later) { const ch = st.channels.find((x) => x.id === id); return recordMenu(ch, ch.programs.find((x) => x.start === Number(b.dataset.later))); }
+    return cur?.id === id ? $('#tvPlayer').requestFullscreen?.().catch(() => {}) : playChannel(id);
+  });
+  /** The TV app: Up/Down in its player goes through the whole list, and coming back lands on the channel you were on. */
+  function wireApp() {
+    const N = window.JDNative; if (!M.nativeLive || M.nativeLive.all || !N || !N.playLive) return;
+    const one = M.nativeLive, done = M.nativeDone;
+    M.nativeLive = function (id, name) {
+      const l = $('#guide') || $('#favs') ? st.channels : [], i = l.findIndex((c) => c.id === id);
+      if (i < 0) return one(id, name);
+      if (M.tv && M.tv.leave) M.tv.leave();
+      N.playLive(JSON.stringify({ kind: 'live', channels: l.map((c) => ({ id: c.id, number: c.number ? String(c.number) : '', name: c.name })), index: i }));
+    };
+    M.nativeLive.all = true;
+    M.nativeDone = function (r) {
+      const box = $('#guide'), i = r && r.channel && box ? st.channels.findIndex((c) => c.id === r.channel) : -1;
+      if (i >= 0 && !drawn.has(i)) { box.scrollTop = Math.max(0, i * ROW - box.clientHeight / 2); draw(); }
+      return done.apply(this, arguments);
+    };
   }
 
   async function guidePage(opts = {}) {
@@ -177,11 +248,13 @@
       $$('[data-gr]').forEach((x) => x.classList.toggle('on', x === b)); load();
     });
     let qT; $('#tvQ').oninput = (e) => { clearTimeout(qT); qT = setTimeout(() => { st.q = e.target.value.trim(); load(); }, 300); };
-    $('#gPrev').onclick = () => { st.start -= 2 * SLOT; load(); };
-    $('#gNext').onclick = () => { st.start += 2 * SLOT; load(); };
-    $('#gNowB').onclick = () => { st.start = Math.floor((Date.now() - 15 * 60e3) / SLOT) * SLOT; load(); };
+    $('#gPrev').onclick = () => { st.start -= 2 * SLOT; load(true); };
+    $('#gNext').onclick = () => { st.start += 2 * SLOT; load(true); };
+    $('#gNowB').onclick = () => { st.start = Math.floor((Date.now() - 15 * 60e3) / SLOT) * SLOT; load(true); };
     $('#tvV').ondblclick = () => $('#tvPlayer').requestFullscreen?.().catch(() => {});
-    await load();
+    wireApp(); st.channels = [];
+    // carry on as soon as the channels show; what's on comes in right behind them
+    await new Promise((r) => { load().then(r, r); const t = setInterval(() => { if (st.channels.length || !$('#guide')) { clearInterval(t); r(); } }, 50); });
     clearInterval(timer);
     timer = setInterval(() => { if (!$('#guide')) return clearInterval(timer); const n = $('.gnow'); if (n) n.style.left = `calc(var(--chw) + ${((Date.now() - st.start) / SLOT) * PX}px)`; if (cur && !native()) $('#tvNow').innerHTML = nowHtml(cur); }, 30000);
     if (opts.channel) playChannel(opts.channel);
@@ -193,7 +266,7 @@
     setCrumbs([['Live TV', '#/tv'], ['Favorites', '']]); setGlow(null); backdrop('');
     st.start = Math.floor((Date.now() - 15 * 60e3) / SLOT) * SLOT;
     const g = await api(`/api/tv/guide?fav=1&hours=4&limit=200&start=${Date.now() - 3 * 3600e3}`);
-    st.channels = g.channels;
+    turn++; st.channels = g.channels; wireApp();
     view.innerHTML = `<section class="tvtop">
         <div class="tvplayer" id="tvPlayer"><video id="tvV" playsinline autoplay></video><button class="tvfs tvrec nav" id="tvRec2">● Record</button><button class="tvfs nav" id="tvFs" title="Full screen (F)">⛶ Full screen</button><div class="tvbanner" id="tvBanner" hidden></div></div>
         <div class="tvnow" id="tvNow"><h2>Your favorite channels</h2><div class="tip">Pick one below. Click it again for full screen.</div></div>
