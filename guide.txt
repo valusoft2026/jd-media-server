@@ -1,0 +1,16 @@
+https://10.0.2.2:8443/#/videos/lib/1 => {"result": {"type": "string", "value": "#/tv"}}
+https://10.0.2.2:8443/#/tv => {"result": {"type": "string", "value": "6,012 channels / drawn 16"}}
+https://10.0.2.2:8443/#/tv => {"result": {"type": "string", "value": "0 1Channel 1"}}
+https://10.0.2.2:8443/#/tv => {"result": {"type": "string", "value": "30 1018Big 0018"}}
+https://10.0.2.2:8443/#/tv => {"result": {"type": "number", "value": 192000, "description": "192000"}}
+https://10.0.2.2:8443/#/tv => {"result": {"type": "undefined"}}
+https://10.0.2.2:8443/#/tv => {"result": {"type": "string", "value": "3004 3992Big 2992"}}
+https://10.0.2.2:8443/#/tv => {"result": {"type": "string", "value": "3004 3992Big 2992"}}
+12-25 02:56:02.271  3072  3072 I JDPlayer: tune Big 2992 try 0
+12-25 02:56:02.723  3072  3072 I JDPlayer: picture showing, stage 0, 640x360
+12-25 02:56:12.572  3072  3072 I JDPlayer: tune Big 2993 try 0
+12-25 02:56:12.859  3072  3072 I JDPlayer: picture showing, stage 0, 640x360
+12-25 02:56:16.486  3072  3072 I JDPlayer: tune Big 2994 try 0
+12-25 02:56:16.719  3072  3072 I JDPlayer: picture showing, stage 0, 640x360
+12-25 02:56:20.491  3072  3072 I JDPlayer: tune Big 2995 try 0
+12-25 02:56:20.674  3072  3072 I JDPlayer: picture showing, stage 0, 640x360
