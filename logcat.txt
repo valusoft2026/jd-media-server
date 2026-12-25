@@ -1,0 +1,172 @@
+12-25 02:52:07.542  3807  3845 I JDGame  : downloaded suite.nes, 65552 bytes
+12-25 02:52:07.891  3807  3807 I JDGame  : start nes fceumm suite.nes
+12-25 02:52:08.879  3807  3807 I JDGame  : picture showing
+12-25 02:52:08.947  3807  3848 W JDGame  : cheats
+12-25 02:52:08.947  3807  3848 W JDGame  : java.io.IOException: HTTP 404
+12-25 02:52:08.947  3807  3848 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity.cheatsFrom(EmuActivity.kt:409)
+12-25 02:52:08.947  3807  3848 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity.access$cheatsFrom(EmuActivity.kt:48)
+12-25 02:52:08.947  3807  3848 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity$begin$2$1.invokeSuspend(EmuActivity.kt:206)
+12-25 02:52:08.947  3807  3848 W JDGame  : 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+12-25 02:52:08.947  3807  3848 W JDGame  : 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:108)
+12-25 02:52:08.947  3807  3848 W JDGame  : 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:115)
+12-25 02:52:08.947  3807  3848 W JDGame  : 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:103)
+12-25 02:52:08.947  3807  3848 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:584)
+12-25 02:52:08.947  3807  3848 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:793)
+12-25 02:52:08.947  3807  3848 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:697)
+12-25 02:52:08.947  3807  3848 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:684)
+12-25 02:52:19.335  3807  3807 I JDGame  : speed 55.6 fps
+12-25 02:52:29.599  3807  3807 I JDGame  : speed 58.4 fps
+12-25 02:52:39.599  3807  3807 I JDGame  : speed 59.9 fps
+12-25 02:52:41.939  5481  5506 I JDGame  : downloaded hello.sfc, 32768 bytes
+12-25 02:52:42.452  5481  5481 I JDGame  : start snes snes9x hello.sfc
+12-25 02:52:43.271  5481  5481 I JDGame  : picture showing
+12-25 02:52:43.782  5481  5507 W JDGame  : cheats
+12-25 02:52:43.782  5481  5507 W JDGame  : java.io.IOException: HTTP 404
+12-25 02:52:43.782  5481  5507 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity.cheatsFrom(EmuActivity.kt:409)
+12-25 02:52:43.782  5481  5507 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity.access$cheatsFrom(EmuActivity.kt:48)
+12-25 02:52:43.782  5481  5507 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity$begin$2$1.invokeSuspend(EmuActivity.kt:206)
+12-25 02:52:43.782  5481  5507 W JDGame  : 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+12-25 02:52:43.782  5481  5507 W JDGame  : 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:108)
+12-25 02:52:43.782  5481  5507 W JDGame  : 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:115)
+12-25 02:52:43.782  5481  5507 W JDGame  : 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:103)
+12-25 02:52:43.782  5481  5507 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:584)
+12-25 02:52:43.782  5481  5507 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:793)
+12-25 02:52:43.782  5481  5507 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:697)
+12-25 02:52:43.782  5481  5507 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:684)
+12-25 02:52:53.300  5481  5481 I JDGame  : speed 57.5 fps
+12-25 02:52:59.714  5596  5622 I JDGame  : downloaded cpu.gb, 65536 bytes
+12-25 02:53:00.225  5596  5596 I JDGame  : start gb gambatte cpu.gb
+12-25 02:53:00.852  5596  5596 I JDGame  : picture showing
+12-25 02:53:01.364  5596  5624 W JDGame  : cheats
+12-25 02:53:01.364  5596  5624 W JDGame  : java.io.IOException: HTTP 404
+12-25 02:53:01.364  5596  5624 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity.cheatsFrom(EmuActivity.kt:409)
+12-25 02:53:01.364  5596  5624 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity.access$cheatsFrom(EmuActivity.kt:48)
+12-25 02:53:01.364  5596  5624 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity$begin$2$1.invokeSuspend(EmuActivity.kt:206)
+12-25 02:53:01.364  5596  5624 W JDGame  : 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+12-25 02:53:01.364  5596  5624 W JDGame  : 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:108)
+12-25 02:53:01.364  5596  5624 W JDGame  : 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:115)
+12-25 02:53:01.364  5596  5624 W JDGame  : 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:103)
+12-25 02:53:01.364  5596  5624 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:584)
+12-25 02:53:01.364  5596  5624 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:793)
+12-25 02:53:01.364  5596  5624 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:697)
+12-25 02:53:01.364  5596  5624 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:684)
+12-25 02:53:10.639  5596  5596 I JDGame  : speed 59.3 fps
+12-25 02:53:16.980  5768  5810 I JDGame  : downloaded gfx.gba, 888 bytes
+12-25 02:53:17.352  5768  5768 I JDGame  : start gba mgba gfx.gba
+12-25 02:53:18.305  5768  5768 I JDGame  : picture showing
+12-25 02:53:18.326  5768  5810 W JDGame  : cheats
+12-25 02:53:18.326  5768  5810 W JDGame  : java.io.IOException: HTTP 404
+12-25 02:53:18.326  5768  5810 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity.cheatsFrom(EmuActivity.kt:409)
+12-25 02:53:18.326  5768  5810 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity.access$cheatsFrom(EmuActivity.kt:48)
+12-25 02:53:18.326  5768  5810 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity$begin$2$1.invokeSuspend(EmuActivity.kt:206)
+12-25 02:53:18.326  5768  5810 W JDGame  : 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+12-25 02:53:18.326  5768  5810 W JDGame  : 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:108)
+12-25 02:53:18.326  5768  5810 W JDGame  : 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:115)
+12-25 02:53:18.326  5768  5810 W JDGame  : 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:103)
+12-25 02:53:18.326  5768  5810 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:584)
+12-25 02:53:18.326  5768  5810 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:793)
+12-25 02:53:18.326  5768  5810 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:697)
+12-25 02:53:18.326  5768  5810 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:684)
+12-25 02:53:28.140  5768  5768 I JDGame  : speed 58.3 fps
+12-25 02:53:35.456  5847  5875 I JDGame  : downloaded hello.z64, 1052672 bytes
+12-25 02:53:35.968  5847  5847 I JDGame  : start n64 mupen64plus_next_gles3 hello.z64
+12-25 02:53:37.502  5847  5847 I JDGame  : picture showing
+12-25 02:53:37.539  5847  5877 W JDGame  : cheats
+12-25 02:53:37.539  5847  5877 W JDGame  : java.io.IOException: HTTP 404
+12-25 02:53:37.539  5847  5877 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity.cheatsFrom(EmuActivity.kt:409)
+12-25 02:53:37.539  5847  5877 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity.access$cheatsFrom(EmuActivity.kt:48)
+12-25 02:53:37.539  5847  5877 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity$begin$2$1.invokeSuspend(EmuActivity.kt:206)
+12-25 02:53:37.539  5847  5877 W JDGame  : 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+12-25 02:53:37.539  5847  5877 W JDGame  : 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:108)
+12-25 02:53:37.539  5847  5877 W JDGame  : 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:115)
+12-25 02:53:37.539  5847  5877 W JDGame  : 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:103)
+12-25 02:53:37.539  5847  5877 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:584)
+12-25 02:53:37.539  5847  5877 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:793)
+12-25 02:53:37.539  5847  5877 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:697)
+12-25 02:53:37.539  5847  5877 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:684)
+12-25 02:53:47.300  5847  5847 I JDGame  : speed 59.0 fps
+12-25 02:53:53.096  5906  5931 I JDGame  : downloaded hello.exe, 36864 bytes
+12-25 02:53:53.607  5906  5906 I JDGame  : start psx pcsx_rearmed hello.exe
+12-25 02:53:54.687  5906  5906 I JDGame  : picture showing
+12-25 02:53:54.700  5906  5933 W JDGame  : cheats
+12-25 02:53:54.700  5906  5933 W JDGame  : java.io.IOException: HTTP 404
+12-25 02:53:54.700  5906  5933 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity.cheatsFrom(EmuActivity.kt:409)
+12-25 02:53:54.700  5906  5933 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity.access$cheatsFrom(EmuActivity.kt:48)
+12-25 02:53:54.700  5906  5933 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity$begin$2$1.invokeSuspend(EmuActivity.kt:206)
+12-25 02:53:54.700  5906  5933 W JDGame  : 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+12-25 02:53:54.700  5906  5933 W JDGame  : 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:108)
+12-25 02:53:54.700  5906  5933 W JDGame  : 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:115)
+12-25 02:53:54.700  5906  5933 W JDGame  : 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:103)
+12-25 02:53:54.700  5906  5933 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:584)
+12-25 02:53:54.700  5906  5933 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:793)
+12-25 02:53:54.700  5906  5933 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:697)
+12-25 02:53:54.700  5906  5933 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:684)
+12-25 02:54:04.482  5906  5906 I JDGame  : speed 59.2 fps
+12-25 02:54:10.510  6093  6119 I JDGame  : downloaded cpu.gb, 65536 bytes
+12-25 02:54:10.838  6093  6093 I JDGame  : start segaMD genesis_plus_gx cpu.gb
+12-25 02:54:11.585  6093  6093 I JDGame  : picture showing
+12-25 02:54:11.618  6093  6121 W JDGame  : cheats
+12-25 02:54:11.618  6093  6121 W JDGame  : java.io.IOException: HTTP 404
+12-25 02:54:11.618  6093  6121 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity.cheatsFrom(EmuActivity.kt:409)
+12-25 02:54:11.618  6093  6121 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity.access$cheatsFrom(EmuActivity.kt:48)
+12-25 02:54:11.618  6093  6121 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity$begin$2$1.invokeSuspend(EmuActivity.kt:206)
+12-25 02:54:11.618  6093  6121 W JDGame  : 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+12-25 02:54:11.618  6093  6121 W JDGame  : 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:108)
+12-25 02:54:11.618  6093  6121 W JDGame  : 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:115)
+12-25 02:54:11.618  6093  6121 W JDGame  : 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:103)
+12-25 02:54:11.618  6093  6121 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:584)
+12-25 02:54:11.618  6093  6121 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:793)
+12-25 02:54:11.618  6093  6121 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:697)
+12-25 02:54:11.618  6093  6121 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:684)
+12-25 02:54:21.476  6093  6093 I JDGame  : speed 58.2 fps
+12-25 02:54:30.202  6158  6183 I JDGame  : downloaded cpu.gb, 65536 bytes
+12-25 02:54:30.713  6158  6158 I JDGame  : start segaMS genesis_plus_gx cpu.gb
+12-25 02:54:31.350  6158  6158 I JDGame  : picture showing
+12-25 02:54:31.861  6158  6185 W JDGame  : cheats
+12-25 02:54:31.861  6158  6185 W JDGame  : java.io.IOException: HTTP 404
+12-25 02:54:31.861  6158  6185 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity.cheatsFrom(EmuActivity.kt:409)
+12-25 02:54:31.861  6158  6185 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity.access$cheatsFrom(EmuActivity.kt:48)
+12-25 02:54:31.861  6158  6185 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity$begin$2$1.invokeSuspend(EmuActivity.kt:206)
+12-25 02:54:31.861  6158  6185 W JDGame  : 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+12-25 02:54:31.861  6158  6185 W JDGame  : 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:108)
+12-25 02:54:31.861  6158  6185 W JDGame  : 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:115)
+12-25 02:54:31.861  6158  6185 W JDGame  : 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:103)
+12-25 02:54:31.861  6158  6185 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:584)
+12-25 02:54:31.861  6158  6185 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:793)
+12-25 02:54:31.861  6158  6185 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:697)
+12-25 02:54:31.861  6158  6185 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:684)
+12-25 02:54:41.142  6158  6158 I JDGame  : speed 59.2 fps
+12-25 02:54:46.387  6216  6241 I JDGame  : downloaded cpu.gb, 65536 bytes
+12-25 02:54:46.900  6216  6216 I JDGame  : start pce mednafen_pce_fast cpu.gb
+12-25 02:54:47.513  6216  6216 I JDGame  : picture showing
+12-25 02:54:48.024  6216  6242 W JDGame  : cheats
+12-25 02:54:48.024  6216  6242 W JDGame  : java.io.IOException: HTTP 404
+12-25 02:54:48.024  6216  6242 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity.cheatsFrom(EmuActivity.kt:409)
+12-25 02:54:48.024  6216  6242 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity.access$cheatsFrom(EmuActivity.kt:48)
+12-25 02:54:48.024  6216  6242 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity$begin$2$1.invokeSuspend(EmuActivity.kt:206)
+12-25 02:54:48.024  6216  6242 W JDGame  : 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+12-25 02:54:48.024  6216  6242 W JDGame  : 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:108)
+12-25 02:54:48.024  6216  6242 W JDGame  : 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:115)
+12-25 02:54:48.024  6216  6242 W JDGame  : 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:103)
+12-25 02:54:48.024  6216  6242 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:584)
+12-25 02:54:48.024  6216  6242 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:793)
+12-25 02:54:48.024  6216  6242 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:697)
+12-25 02:54:48.024  6216  6242 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:684)
+12-25 02:54:57.310  6216  6216 I JDGame  : speed 59.3 fps
+12-25 02:55:05.681  6275  6300 I JDGame  : downloaded hello.sfc, 32768 bytes
+12-25 02:55:05.932  6275  6275 I JDGame  : start atari2600 stella hello.sfc
+12-25 02:55:06.237  6275  6275 W JDGame  : core error 1
+12-25 02:55:21.922  6338  6338 W JDGame  : can't play here
+12-25 02:55:21.922  6338  6338 W JDGame  : java.io.IOException: HTTP 404 for /none.zip
+12-25 02:55:21.922  6338  6338 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity.download(EmuActivity.kt:134)
+12-25 02:55:21.922  6338  6338 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity.fetchGame(EmuActivity.kt:115)
+12-25 02:55:21.922  6338  6338 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity.access$fetchGame(EmuActivity.kt:48)
+12-25 02:55:21.922  6338  6338 W JDGame  : 	at com.valusoft.jdmediaserver.EmuActivity$onCreate$1$game$1.invokeSuspend(EmuActivity.kt:95)
+12-25 02:55:21.922  6338  6338 W JDGame  : 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+12-25 02:55:21.922  6338  6338 W JDGame  : 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:108)
+12-25 02:55:21.922  6338  6338 W JDGame  : 	at kotlinx.coroutines.internal.LimitedDispatcher$Worker.run(LimitedDispatcher.kt:115)
+12-25 02:55:21.922  6338  6338 W JDGame  : 	at kotlinx.coroutines.scheduling.TaskImpl.run(Tasks.kt:103)
+12-25 02:55:21.922  6338  6338 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler.runSafely(CoroutineScheduler.kt:584)
+12-25 02:55:21.922  6338  6338 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.executeTask(CoroutineScheduler.kt:793)
+12-25 02:55:21.922  6338  6338 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.runWorker(CoroutineScheduler.kt:697)
+12-25 02:55:21.922  6338  6338 W JDGame  : 	at kotlinx.coroutines.scheduling.CoroutineScheduler$Worker.run(CoroutineScheduler.kt:684)
