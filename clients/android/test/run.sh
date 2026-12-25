@@ -1,1 +1,1 @@
-bash clients/android/test/rec.sh
+bash clients/android/test/guide.sh

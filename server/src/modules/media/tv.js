@@ -357,12 +357,20 @@ r.get('/guide', (req, res) => {
   if (req.query.q) { where.push('c.name LIKE ?'); args.push(`%${req.query.q}%`); }
   if (req.query.fav === '1') { where.push('c.id IN (SELECT channel_id FROM user_tv WHERE user_id = ? AND favorite = 1)'); args.push(req.user.id); }
   if (req.query.hidden === '1' && req.user.role === 'admin') where[0] = '1';
+  if (req.query.names === '1') return res.json({ channels: db.prepare(`SELECT c.* ${visible} WHERE ${where.join(' AND ')} ORDER BY (c.id IN (SELECT channel_id FROM user_tv WHERE user_id = ${Number(req.user.id)} AND favorite = 1)) DESC, COALESCE(c.number, 99999), c.name, c.id`).all(...args).map((c) => chanRow(c, req.user.id)) });      // every channel, without what's on
   const limit = Math.min(500, Number(req.query.limit) || 150), offset = Number(req.query.offset) || 0;
-  const chans = db.prepare(`SELECT c.* ${visible} WHERE ${where.join(' AND ')} ORDER BY (c.id IN (SELECT channel_id FROM user_tv WHERE user_id = ${Number(req.user.id)} AND favorite = 1)) DESC, COALESCE(c.number, 99999), c.name LIMIT ${limit} OFFSET ${offset}`).all(...args);
+  const chans = db.prepare(`SELECT c.* ${visible} WHERE ${where.join(' AND ')} ORDER BY (c.id IN (SELECT channel_id FROM user_tv WHERE user_id = ${Number(req.user.id)} AND favorite = 1)) DESC, COALESCE(c.number, 99999), c.name, c.id LIMIT ${limit} OFFSET ${offset}`).all(...args);
   const total = db.prepare(`SELECT COUNT(*) n ${visible} WHERE ${where.join(' AND ')}`).get(...args).n;
   const progs = db.prepare('SELECT start, stop, title, sub, descr, cat, ep, isnew FROM tv_epg WHERE tvg_id = ? AND stop > ? AND start < ? ORDER BY start');
   const end = start + hours * 3600e3;
   res.json({ start, end, total, channels: chans.map((c) => ({ ...chanRow(c, req.user.id), programs: c.tvg_id ? oneAtATime(progs.all(c.tvg_id, start, end)) : [] })) });
+});
+// What's on, for the channels asked for: {ids, start, hours} -> {programs: {id: [...]}}
+r.post('/guide/programs', json, (req, res) => {
+  const b = req.body || {}, start = Number(b.start) || Date.now(), end = start + Math.min(12, Number(b.hours) || 3) * 3600e3, out = {};
+  const tvg = db.prepare('SELECT tvg_id FROM tv_channels WHERE id = ?'), progs = db.prepare('SELECT start, stop, title, sub, descr, cat, ep, isnew FROM tv_epg WHERE tvg_id = ? AND stop > ? AND start < ? ORDER BY start');
+  for (const id of (Array.isArray(b.ids) ? b.ids : []).slice(0, 500).map(Number)) { const c = tvg.get(id); out[id] = c?.tvg_id ? oneAtATime(progs.all(c.tvg_id, start, end)) : []; }
+  res.json({ programs: out });
 });
 r.get('/now', (req, res) => {
   const now = Date.now();
