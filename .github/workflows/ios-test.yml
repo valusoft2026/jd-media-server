@@ -4,8 +4,9 @@ on:
 permissions: { contents: write }
 jobs:
   ipad:
-    runs-on: macos-15
-    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-14, macos-26, macos-15-intel] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -13,10 +14,10 @@ jobs:
       - run: bash clients/ios-test/run.sh
         timeout-minutes: 8
       - run: bash clients/ios-test/run2.sh
-        timeout-minutes: 20
+        timeout-minutes: 30
         continue-on-error: true
       - if: always()
         run: |
           mkdir -p /tmp/out && cp /tmp/jdserver.log /tmp/out/ || true
-          cd /tmp/out && git init -q -b ios-test-out && git add -A && git -c user.name=ci -c user.email=ci@localhost commit -qm out
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ios-test-out
+          cd /tmp/out && git init -q -b ios-out-${{ matrix.os }} && git add -A && git -c user.name=ci -c user.email=ci@localhost commit -qm out
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ios-out-${{ matrix.os }}
