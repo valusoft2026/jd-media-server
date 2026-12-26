@@ -1,0 +1,8 @@
+72.3 /say?link 
+75.9 /say?open 
+86.1 /say?loaded 
+88.0 /say?tap1 
+92.9 /say?after1 
+94.7 /say?tap2 
+99.4 /say?after2 
+103.9 /say?after3 

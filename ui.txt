@@ -1,0 +1,49 @@
+BB674A5A-607E-47FD-9BFA-9830B6BE4534
+booted
+Sat Dec 26 15:09:30 UTC 2026
+xcodegen
+⚙️  Generating plists...
+⚙️  Generating project...
+⚙️  Writing project...
+Created project at /Users/runner/work/jd-media-server/jd-media-server/clients/ios-test/x/T.xcodeproj
+    /usr/bin/touch -c /tmp/dd/Build/Products/Debug-iphonesimulator/UI-Runner.app/PlugIns/UI.xctest
+
+** TEST BUILD SUCCEEDED **
+
+Sat Dec 26 15:13:12 UTC 2026
+An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=3):
+Simulator device failed to terminate com.apple.mobilesafari.
+found nothing to terminate
+Underlying error (domain=NSPOSIXErrorDomain, code=3):
+	The request to terminate "com.apple.mobilesafari" failed. found nothing to terminate
+	found nothing to terminate
+2026-12-26 15:16:29.928262+0000 UI-Runner[13192:43793] [connection] nw_socket_handle_socket_event [C1.1.1:2] Socket SO_ERROR [61: Connection refused]
+2026-12-26 15:16:29.929010+0000 UI-Runner[13192:43793] [connection] nw_endpoint_flow_failed_with_error [C1.1.1 ::1.9192 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+/Users/runner/work/jd-media-server/jd-media-server/clients/ios-test/x/UI/U.swift:3: error: -[UI.U testIt] : Asynchronous wait failed: Exceeded timeout of 5 seconds, with unfulfilled expectations: "x".
+2026-12-26 15:16:47.885015+0000 UI-Runner[13192:43793] [connection] nw_socket_handle_socket_event [C2.1.1:2] Socket SO_ERROR [61: Connection refused]
+2026-12-26 15:16:47.885593+0000 UI-Runner[13192:43793] [connection] nw_endpoint_flow_failed_with_error [C2.1.1 ::1.9192 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+/Users/runner/work/jd-media-server/jd-media-server/clients/ios-test/x/UI/U.swift:3: error: -[UI.U testIt] : Asynchronous wait failed: Exceeded timeout of 5 seconds, with unfulfilled expectations: "x".
+2026-12-26 15:17:08.798081+0000 UI-Runner[13192:45788] [connection] nw_socket_handle_socket_event [C3.1.1:2] Socket SO_ERROR [61: Connection refused]
+2026-12-26 15:17:08.798585+0000 UI-Runner[13192:45788] [connection] nw_endpoint_flow_failed_with_error [C3.1.1 ::1.9192 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+Sat Dec 26 15:18:29 UTC 2026
+clients/ios-test/run2.sh: line 10:  7806 Terminated: 15          python3 -u tele.py $DEV $1 > $O/$1.txt 2>&1
+2026-12-26 15:19:53.169845+0000 UI-Runner[20599:63713] [connection] nw_socket_handle_socket_event [C1.1.1:2] Socket SO_ERROR [61: Connection refused]
+2026-12-26 15:19:53.170567+0000 UI-Runner[20599:63713] [connection] nw_endpoint_flow_failed_with_error [C1.1.1 ::1.9192 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+/Users/runner/work/jd-media-server/jd-media-server/clients/ios-test/x/UI/U.swift:3: error: -[UI.U testIt] : Asynchronous wait failed: Exceeded timeout of 5 seconds, with unfulfilled expectations: "x".
+2026-12-26 15:20:10.452481+0000 UI-Runner[20599:63676] [connection] nw_socket_handle_socket_event [C2.1.1:2] Socket SO_ERROR [61: Connection refused]
+2026-12-26 15:20:10.455016+0000 UI-Runner[20599:63676] [connection] nw_endpoint_flow_failed_with_error [C2.1.1 ::1.9192 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2026-12-26 15:20:29.531137+0000 UI-Runner[20599:63683] [connection] nw_socket_handle_socket_event [C3.1.1:2] Socket SO_ERROR [61: Connection refused]
+2026-12-26 15:20:29.532218+0000 UI-Runner[20599:63683] [connection] nw_endpoint_flow_failed_with_error [C3.1.1 ::1.9192 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2026-12-26 15:20:31.183632+0000 UI-Runner[20599:68015] [connection] nw_socket_handle_socket_event [C4.1.1:2] Socket SO_ERROR [61: Connection refused]
+Sat Dec 26 15:21:25 UTC 2026
+clients/ios-test/run2.sh: line 10: 18771 Terminated: 15          python3 -u tele.py $DEV $1 > $O/$1.txt 2>&1
+2026-12-26 15:22:22.750972+0000 UI-Runner[26574:79889] [connection] nw_socket_handle_socket_event [C1.1.1:2] Socket SO_ERROR [61: Connection refused]
+2026-12-26 15:22:22.751591+0000 UI-Runner[26574:79889] [connection] nw_endpoint_flow_failed_with_error [C1.1.1 ::1.9192 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+/Users/runner/work/jd-media-server/jd-media-server/clients/ios-test/x/UI/U.swift:3: error: -[UI.U testIt] : Asynchronous wait failed: Exceeded timeout of 5 seconds, with unfulfilled expectations: "x".
+2026-12-26 15:22:31.002881+0000 UI-Runner[26574:79890] [connection] nw_socket_handle_socket_event [C2.1.1:2] Socket SO_ERROR [61: Connection refused]
+2026-12-26 15:22:31.005931+0000 UI-Runner[26574:79890] [connection] nw_endpoint_flow_failed_with_error [C2.1.1 ::1.9192 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+/Users/runner/work/jd-media-server/jd-media-server/clients/ios-test/x/UI/U.swift:3: error: -[UI.U testIt] : Asynchronous wait failed: Exceeded timeout of 5 seconds, with unfulfilled expectations: "x".
+2026-12-26 15:22:51.994484+0000 UI-Runner[26574:80008] [connection] nw_socket_handle_socket_event [C3.1.1:2] Socket SO_ERROR [61: Connection refused]
+2026-12-26 15:22:51.994703+0000 UI-Runner[26574:80008] [connection] nw_endpoint_flow_failed_with_error [C3.1.1 ::1.9192 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+Sat Dec 26 15:23:39 UTC 2026
+clients/ios-test/run2.sh: line 10: 25042 Terminated: 15          python3 -u tele.py $DEV $1 > $O/$1.txt 2>&1
