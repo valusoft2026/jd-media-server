@@ -1,0 +1,27 @@
+EE713468-7623-4702-BCB7-5F450786DCC5
+booted
+Sat Dec 26 14:37:37 UTC 2026
+clients/ios-test/run2.sh: line 9: xcodegen: command not found
+    /Applications/Xcode_16.4.app/Contents/Developer/usr/bin/xcodebuild build-for-testing -project T.xcodeproj -scheme UI -destination id=EE713468-7623-4702-BCB7-5F450786DCC5 -derivedDataPath /tmp/dd
+
+2026-12-26 14:39:01.496 xcodebuild[4079:16689] Writing error result bundle to /var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/ResultBundle_2026-26-12_14-39-0001.xcresult
+xcodebuild: error: 'T.xcodeproj' does not exist.
+Sat Dec 26 14:39:02 UTC 2026
+An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=3):
+Simulator device failed to terminate com.apple.mobilesafari.
+found nothing to terminate
+Underlying error (domain=NSPOSIXErrorDomain, code=3):
+	The request to terminate "com.apple.mobilesafari" failed. found nothing to terminate
+	found nothing to terminate
+2026-12-26 14:39:36.685 xcodebuild[5245:20300] Writing error result bundle to /var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/ResultBundle_2026-26-12_14-39-0036.xcresult
+xcodebuild: error: 'T.xcodeproj' does not exist.
+Sat Dec 26 14:39:37 UTC 2026
+clients/ios-test/run2.sh: line 10:  4735 Terminated: 15          python3 -u tele.py $DEV $1 > $O/$1.txt 2>&1
+2026-12-26 14:40:13.194 xcodebuild[6183:22939] Writing error result bundle to /var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/ResultBundle_2026-26-12_14-40-0013.xcresult
+xcodebuild: error: 'T.xcodeproj' does not exist.
+Sat Dec 26 14:40:13 UTC 2026
+clients/ios-test/run2.sh: line 10:  5287 Terminated: 15          python3 -u tele.py $DEV $1 > $O/$1.txt 2>&1
+2026-12-26 14:40:37.342 xcodebuild[7149:25690] Writing error result bundle to /var/folders/q5/xlpmsm3s0x30clpb_kxky0lr0000gn/T/ResultBundle_2026-26-12_14-40-0037.xcresult
+xcodebuild: error: 'T.xcodeproj' does not exist.
+Sat Dec 26 14:40:37 UTC 2026
+clients/ios-test/run2.sh: line 10:  6371 Terminated: 15          python3 -u tele.py $DEV $1 > $O/$1.txt 2>&1
