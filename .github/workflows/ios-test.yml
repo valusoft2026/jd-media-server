@@ -4,7 +4,7 @@ on:
 permissions: { contents: write }
 jobs:
   ipad:
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-14, macos-26, macos-15-intel] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-26, macos-15] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
