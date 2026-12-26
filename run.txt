@@ -1,0 +1,23 @@
+Installed 191 core files into /tmp/jdt/ejs/cores
+Built emulator.min.js
+total 2464
+drwxr-xr-x  8 runner  wheel      256 Dec 26 15:12 .
+drwxr-xr-x  6 runner  wheel      192 Dec 26 15:12 ..
+-rw-r--r--  1 runner  wheel    65536 Dec 26 15:12 cpu.gb
+-rw-r--r--  1 runner  wheel      888 Dec 26 15:12 gfx.gba
+-rw-r--r--  1 runner  wheel    36864 Dec 26 15:12 hello.exe
+-rw-r--r--  1 runner  wheel    32768 Dec 26 15:12 hello.sfc
+-rw-r--r--  1 runner  wheel  1052672 Dec 26 15:12 hello.z64
+-rw-r--r--  1 runner  wheel    65552 Dec 26 15:12 suite.nes
+total 2464
+drwxr-xr-x  8 runner  wheel      256 Dec 26 15:12 .
+drwxr-xr-x  6 runner  wheel      192 Dec 26 15:12 ..
+-rw-r--r--  1 runner  wheel    65536 Dec 26 15:12 cpu.gb
+-rw-r--r--  1 runner  wheel      888 Dec 26 15:12 gfx.gba
+-rw-r--r--  1 runner  wheel    36864 Dec 26 15:12 hello.exe
+-rw-r--r--  1 runner  wheel    32768 Dec 26 15:12 hello.sfc
+-rw-r--r--  1 runner  wheel  1052672 Dec 26 15:12 hello.z64
+-rw-r--r--  1 runner  wheel    65552 Dec 26 15:12 suite.nes
+{"ok":true,"mustChange":true}{"running":true,"root":"/tmp/jdt/games","files":0,"games":0,"unsorted":[],"startedAt":1798297971052,"finishedAt":null,"error":null,"offline":[]}[(1, 'snes', 'Hello World'), (2, 'nes', 'Test Suite')]
+2
+1

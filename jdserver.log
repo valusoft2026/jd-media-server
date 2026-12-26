@@ -1,0 +1,10 @@
+(node:1752) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+Home-network HTTPS for the apps on :8443
+JD Media Server 0.27.1 (build 20261224-103) on :8484
+Master games folder: /tmp/jdt/games
+[scan] 2 games, 0 unsorted, 0.0s
+[scrape] 2 games, 0 matched, 0 with covers, 2 still missing
+[scan] 2 games, 0 unsorted, 0.1s
+[scan] 2 games, 0 unsorted, 0.0s
+[scan] 2 games, 0 unsorted, 0.0s
