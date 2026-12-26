@@ -84,7 +84,7 @@
       press(plus, q > 0 ? Math.min(0x7fff, q) : 0); press(minus, q < 0 ? Math.min(0x7fff, -q) : 0);
     }
   }
-  function unlock() { if (S.ac && S.ac.state === 'suspended') S.ac.resume().catch(() => {}); }
+  function unlock() { if (S.ac && S.ac.state !== 'running' && S.ac.state !== 'closed') S.ac.resume().catch(() => {}); }
 
   window.JDStream = {
     supported: () => !!window.VideoDecoder,
@@ -94,7 +94,7 @@
       try { S.ac = S.ac || new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' }); unlock(); } catch {}
       S.next = 0;
       addEventListener('keydown', kd, true); addEventListener('keyup', ku, true);
-      addEventListener('pointerdown', unlock);
+      for (const ev of ['pointerdown', 'pointerup', 'touchend', 'click']) addEventListener(ev, unlock, true);       // (iPhone and iPad only accept a finished tap)
       cancelAnimationFrame(S.raf); poll();
       S.send({ type: 'srv-watch', on: true });
       if (o.info) this.info(o.info);
