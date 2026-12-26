@@ -12,10 +12,8 @@ jobs:
         with: { node-version: '22' }
       - run: bash clients/ios-test/run.sh
         timeout-minutes: 8
-      - run: |
-          python3 -u clients/ios-test/t.py > /tmp/out/old.txt 2>&1 </dev/null; pkill safaridriver
-          cp clients/ios-test/audio-unlock.new.js web/js/audio-unlock.js; JDN=new python3 -u clients/ios-test/t.py > /tmp/out/new.txt 2>&1 </dev/null
-        timeout-minutes: 14
+      - run: bash clients/ios-test/run2.sh
+        timeout-minutes: 20
         continue-on-error: true
       - if: always()
         run: |
