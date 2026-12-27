@@ -199,6 +199,16 @@
     }
   }
   document.addEventListener('focusin', (e) => { if (e.target.closest?.('#guide .grow2')) draw(); });
+  // Back, deep in the channels: the first one goes to the top of the list, the next one leaves Live TV
+  document.addEventListener('nav:back', (e) => {
+    const box = $('#guide'); if (!box || !location.hash.startsWith('#/tv') || $('#modal') || $('#spine.wide')) return;
+    e.stopImmediatePropagation();
+    if (M.back?.()) return;
+    const row = document.activeElement?.closest?.('#guide .grow2');
+    if (box.scrollTop < ROW && !(row && Number(row.dataset.i) > 0)) { location.hash = '#/'; return; }
+    document.activeElement?.blur(); box.scrollTo({ top: 0, left: 0, behavior: 'instant' }); draw();
+    const f = $('#guide .grow2[data-i="0"] .gch'); if (f) window.JDNav ? window.JDNav.focus(f) : f.focus();
+  }, true);
   document.addEventListener('click', (e) => {
     const b = e.target.closest?.('#guide [data-ch]'); if (!b) return;
     const id = Number(b.dataset.ch);
@@ -351,7 +361,7 @@
     const d = await api('/api/dvr'), y = scrollY;
     if (!location.hash.startsWith('#/tv/recordings')) return;
     const STATE = { recording: ['REC', 'warn'], saving: ['SAVING', ''], scheduled: ['SCHEDULED', ''], done: ['READY', 'ok'], failed: ['FAILED', 'warn'] };
-    const item = (j, sub) => `<div class="li${sub ? ' sub' : ''}"><span class="state ${STATE[j.status]?.[1] || ''}">${STATE[j.status]?.[0] || j.status}</span><div class="grow"><b>${esc(j.title)}</b><div class="tip">${esc(j.channel || '')} · ${when(j.start)}${j.sub ? ' · ' + esc(j.sub) : ''}${j.status === 'done' && j.size ? ' · ' + gb(j.size) : ''}${j.error ? ` · <span style="color:var(--warn)">${esc(j.error)}</span>` : ''}</div></div>
+    const item = (j, sub) => `<div class="li${sub ? ' sub' : ''}"><span class="state ${STATE[j.status]?.[1] || ''}">${STATE[j.status]?.[0] || j.status}</span><div class="grow"><b>${esc(j.title)}</b><div class="tip">${esc(j.channel || '')} · ${when(j.start)}${j.sub ? ' · ' + esc(j.sub) : ''}${j.res ? ' · ' + esc(j.res) : ''}${j.status === 'done' && j.size ? ' · ' + gb(j.size) : ''}${j.error ? ` · <span style="color:var(--warn)">${esc(j.error)}</span>` : ''}</div></div>
       ${j.watch ? `<button class="btn small primary nav" data-watch="${j.id}" data-at="0">▶ Watch from start</button><button class="btn small nav" data-watch="${j.id}" data-at="live">Watch live</button>` : ''}${j.hasFile ? `<button class="btn small primary nav" data-play="${j.id}">▶ Play</button>${native() ? '' : `<a class="btn small nav" href="/api/dvr/${j.id}/file" download>Download</a>`}${j.mine ? `<button class="btn small nav${j.locked ? ' on' : ''}" data-lock="${j.id}" title="Never deleted automatically">${j.locked ? '★ Kept' : '☆ Keep'}</button>` : ''}` : ''}${j.mine && j.status !== 'saving' ? `<button class="btn small nav" data-del="${j.id}">${j.status === 'recording' ? 'Stop' : j.status === 'scheduled' ? 'Cancel' : j.status === 'failed' ? 'Clear' : 'Delete'}</button>` : ''}</div>`;
     const of = (...s) => d.jobs.filter((j) => s.includes(j.status));
     const sec = (t, l) => (l.length ? `<h3 class="svh">${t}</h3><div class="list">${l.map((j) => item(j)).join('')}</div>` : '');

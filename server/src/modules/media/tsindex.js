@@ -45,14 +45,26 @@ class TsIndex {
     if (pid !== this.pid || b[p] || b[p + 1] || b[p + 2] !== 1 || !(b[p + 7] & 0x80)) return;
     const pts = ((b[p + 9] >> 1) & 7) * 2 ** 30 + (b[p + 10] << 22) + ((b[p + 11] >> 1) << 15) + (b[p + 12] << 7) + (b[p + 13] >> 1);
     const key = !this.video || (af && afl > 0 && (b[i + 5] & 0x40));
+    // an ad (or the show after it) can come in another picture format: players need a fresh start there
+    const f = key && this.video ? format(b, p + 9 + b[p + 8], e) : null, other = !!(f && this.fmt && f !== this.fmt);
+    if (f) this.fmt = f;
     if (key) {
       if (!this.start) this.start = { off: at, pts };
-      else { const d = this.since(pts); if (d < 0 || d > 120) { this.cut(at, this.last); this.start = { off: at, pts, disc: true }; } else if (d >= PIECE) { this.cut(at, pts); this.start = { off: at, pts }; } }
+      else { const d = this.since(pts); if (other || d < 0 || d > 120) { this.cut(at, d >= 0 && d <= 120 ? pts : this.last); this.start = { off: at, pts, disc: true }; } else if (d >= PIECE) { this.cut(at, pts); this.start = { off: at, pts }; } }
     }
     if (this.start && (this.last === null || this.since(pts) >= 0 && this.since(pts) <= 120)) this.last = pts;
   }
   since(pts) { let d = pts - this.start.pts; if (d < -WRAP / 2) d += WRAP; if (d > WRAP / 2) d -= WRAP; return d / 90000; }
   cut(to, pts) { const d = pts === null ? 0 : this.since(pts); if (to > this.start.off) this.segs.push({ off: this.start.off, len: to - this.start.off, dur: Math.max(0.1, d > 0 && d <= 120 ? d : 0.1), disc: !!this.start.disc }); this.last = null; }
+}
+
+/** The picture settings (SPS) at the start of a full picture, as text to compare. */
+function format(b, i, e) {
+  for (; i < e - 5; i++) if (!b[i] && !b[i + 1] && b[i + 2] === 1 && ((b[i + 3] & 0x9f) === 7 || ((b[i + 3] >> 1) & 0x3f) === 33 && b[i + 4] === 1)) {
+    let z = i + 4; while (z < e - 3 && !(b[z] === 0 && b[z + 1] === 0 && b[z + 2] <= 1)) z++;
+    return b.toString('latin1', i + 3, z);
+  }
+  return null;
 }
 
 /** The list a player reads: grows while recording, closed when it's done. */

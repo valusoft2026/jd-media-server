@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS dvr_rules (id INTEGER PRIMARY KEY, channel_id INTEGER
 
 // open = "keep recording until I stop it"; locked = never deleted to make room; ekey = which episode; secs = how long it really recorded
 const cols = db.prepare('PRAGMA table_info(dvr_jobs)').all().map((c) => c.name);
-for (const c of ['open INTEGER DEFAULT 0', 'locked INTEGER DEFAULT 0', 'ekey TEXT', 'secs INTEGER DEFAULT 0']) if (!cols.includes(c.split(' ')[0])) db.exec(`ALTER TABLE dvr_jobs ADD COLUMN ${c}`);
+for (const c of ['open INTEGER DEFAULT 0', 'locked INTEGER DEFAULT 0', 'ekey TEXT', 'secs INTEGER DEFAULT 0', 'res TEXT', 'fixed INTEGER DEFAULT 0']) if (!cols.includes(c.split(' ')[0])) db.exec(`ALTER TABLE dvr_jobs ADD COLUMN ${c}`);
 // mode: new = new episodes only, all = repeats too; keep = how many to keep (0 = all of them)
 if (!db.prepare('PRAGMA table_info(dvr_rules)').all().some((c) => c.name === 'mode')) db.exec("ALTER TABLE dvr_rules ADD COLUMN mode TEXT DEFAULT 'new'");
 const MAX = 8 * 3600e3;            // nothing records longer than this, so a forgotten recording can't fill the drive
@@ -128,20 +128,56 @@ function startJob(j) {
   db.prepare("UPDATE dvr_jobs SET status = 'recording', file = ?, error = NULL WHERE id = ?").run(base + '.ts', j.id);
   runPart(j.id);
 }
+// A channel is often a list of the same picture in several qualities, in any order. Take the best one
+// (H.264 when it's as good: every TV and browser plays it), and its sound if that comes separately.
+async function best(ch) {
+  const none = { video: ch.url };
+  try {
+    const res = await fetch(ch.url, { headers: headersFor(ch), redirect: 'follow', signal: AbortSignal.timeout(12000) });
+    const type = res.headers.get('content-type') || '';
+    if (!res.ok || !(/mpegurl/i.test(type) || /\.m3u8?$/i.test(new URL(res.url).pathname))) { res.body?.cancel().catch(() => {}); return none; }
+    const lines = (await res.text()).split(/\r?\n/).map((l) => l.trim()), all = [], at = (l, k) => (l.match(new RegExp(`[:,]${k}=("[^"]*"|[^,]*)`)) || [])[1]?.replace(/"/g, '');
+    lines.forEach((l, i) => {
+      if (!l.startsWith('#EXT-X-STREAM-INF')) return;
+      const url = lines.slice(i + 1).find((x) => x && !x.startsWith('#')); if (!url) return;
+      const codecs = at(l, 'CODECS') || '';
+      if (codecs && !/avc|hvc|hev|mp4v|dvh|av01|vp/i.test(codecs)) return;                 // sound only
+      all.push({ url: new URL(url, res.url).href, h: Number((at(l, 'RESOLUTION') || '').split('x')[1]) || 0, bw: Number(at(l, 'BANDWIDTH')) || 0, avc: !codecs || /avc/i.test(codecs) ? 1 : 0, audio: at(l, 'AUDIO') });
+    });
+    if (!all.length) return none;
+    const v = all.sort((a, b) => b.h - a.h || b.avc - a.avc || b.bw - a.bw)[0];
+    const sounds = v.audio ? lines.filter((l) => l.startsWith('#EXT-X-MEDIA') && at(l, 'TYPE') === 'AUDIO' && at(l, 'GROUP-ID') === v.audio) : [];
+    const snd = sounds.find((l) => at(l, 'DEFAULT') === 'YES') || sounds[0], uri = snd && at(snd, 'URI');
+    return { video: v.url, audio: uri ? new URL(uri, res.url).href : null, h: v.h };
+  } catch { return none; }
+}
+// At an ad break a few pictures can keep the channel's old clock, hours away from the rest: use their place in line instead.
+// Left alone, that makes a one-hour show look hours long, and skipping ahead lands on nothing.
+const CLOCK = ['-bsf:v', "setts=pts='if(gt(abs(PTS-DTS)*TB,5),DTS,PTS)'"];
+const probe = (f) => new Promise((done) => {
+  let o = ''; const p = spawn('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=height:format=duration', '-of', 'json', f], { stdio: ['ignore', 'pipe', 'ignore'] });
+  p.stdout.on('data', (d) => { o += d; }); p.on('error', () => done({}));
+  p.on('close', () => { try { const j = JSON.parse(o); done({ h: j.streams?.[0]?.height || 0, secs: Number(j.format?.duration) || 0 }); } catch { done({}); } });
+});
+
 // A channel can drop out in the middle of a show. JD tunes in again and joins the pieces at the end.
-function runPart(id) {
+async function runPart(id) {
   const st = running.get(id), j = getJob(id), ch = j && channel(j.channel_id);
   if (!st) return;
   if (!ch) return finalize(id);
+  const q = st.strikes % 2 ? { video: ch.url } : await best(ch);          // (didn't work? then the plain address, and let ffmpeg choose)
+  if (running.get(id) !== st) return;
+  if (st.stopping) return finalize(id);
+  if (q.h) db.prepare('UPDATE dvr_jobs SET res = ? WHERE id = ?').run(`${q.h}p`, id);
   const n = partsOf(st.base).length + 1, ts = n === 1 ? `${st.base}.ts` : `${st.base}.part${n}.ts`;
   const w = watchOf(id, st.base), ix = w.parts[n - 1] = new TsIndex(ts);
   for (const x of w.parts.slice(0, -1)) x.end().catch(() => {});
   const h = headersFor(ch);
   // tick() ends it on time (the end can move while recording: "keep recording"); -t is only a safety stop
   const secs = Math.round((Math.max(MAX, j.stop - Date.now()) + MAX + 3600e3) / 1000);
-  const args = ['-v', 'error', '-nostdin', '-y', '-user_agent', h['user-agent'] || 'Mozilla/5.0'];
-  if (h.referer) args.push('-referer', h.referer);
-  args.push('-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '10', '-i', ch.url, '-t', String(secs), '-map', '0:v:0?', '-map', '0:a?', '-c', 'copy', '-f', 'mpegts', ts);
+  const from = ['-user_agent', h['user-agent'] || 'Mozilla/5.0', ...(h.referer ? ['-referer', h.referer] : []), ...(h.origin ? ['-headers', `Origin: ${h.origin}\r\n`] : []), '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '10'];
+  const args = ['-v', 'error', '-nostdin', '-y', ...from, '-i', q.video, ...(q.audio ? [...from, '-i', q.audio, '-map', '0:v:0', '-map', '1:a:0'] : q.video === ch.url && st.strikes % 2 ? [] : ['-map', '0:v:0?', '-map', '0:a:0?']),
+    '-t', String(secs), '-sn', '-dn', '-c', 'copy', ...CLOCK, '-f', 'mpegts', ts];
   const proc = spawn('ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'] });
   st.proc = proc; st.began = Date.now();
   proc.on('error', (e) => { st.err = e.message; });
@@ -182,7 +218,7 @@ function finalize(id) {
   const mp4 = st.base + '.mp4', list = st.base + '.txt';
   let input = ['-i', parts[0]];
   if (parts.length > 1) { fs.writeFileSync(list, parts.map((f) => `file '${f.replace(/'/g, "'\\''")}'`).join('\n')); input = ['-f', 'concat', '-safe', '0', '-i', list]; }
-  const fin = spawn('ffmpeg', ['-v', 'error', '-nostdin', '-y', ...input, '-map', '0:v:0?', '-map', '0:a?', '-c', 'copy', '-c:a', 'aac', '-movflags', '+faststart', mp4], { stdio: 'ignore' });
+  const fin = spawn('ffmpeg', ['-v', 'error', '-nostdin', '-y', ...input, '-map', '0:v:0?', '-map', '0:a:0?', '-c', 'copy', '-c:a', 'aac', ...CLOCK, '-movflags', '+faststart', mp4], { stdio: 'ignore' });
   let over = false;
   const end = (code) => {
     if (over) return; over = true;
@@ -191,7 +227,8 @@ function finalize(id) {
     if (code === 0 && sizeOf(mp4) > 0) { if (!using) for (const f of parts) fs.rmSync(f, { force: true }); out = mp4; } else fs.rmSync(mp4, { force: true });
     fs.rmSync(list, { force: true });
     const sz = sizeOf(out);
-    db.prepare("UPDATE dvr_jobs SET status = 'done', file = ?, size = ?, error = ? WHERE id = ?").run(out, sz, st.note || null, id);
+    db.prepare("UPDATE dvr_jobs SET status = 'done', file = ?, size = ?, error = ?, fixed = 1 WHERE id = ?").run(out, sz, st.note || null, id);
+    probe(out).then((x) => { if (x.h) db.prepare('UPDATE dvr_jobs SET res = ? WHERE id = ?').run(`${x.h}p`, id); });
     if (w) { w.over = true; if (!using) dropWatch(id); else w.timer = setInterval(() => { if (Date.now() - w.seen > 30 * 60e3) dropWatch(id); }, 60e3).unref(); }
     console.log(`[dvr] finished ${j.title} (${Math.round(sz / 1048576)} MB${parts.length > 1 ? `, ${parts.length} pieces joined` : ''})`);
     const rule = j.rule_id && db.prepare('SELECT keep FROM dvr_rules WHERE id = ?').get(j.rule_id);
@@ -266,6 +303,33 @@ for (const j of db.prepare("SELECT * FROM dvr_jobs WHERE status IN ('recording',
 }
 // pieces someone was still watching when the server stopped
 for (const j of db.prepare("SELECT file FROM dvr_jobs WHERE status = 'done' AND file LIKE '%.mp4' ORDER BY id DESC LIMIT 100").all()) { try { if (sizeOf(j.file) > 0) for (const f of partsOf(j.file.slice(0, -4))) fs.rmSync(f, { force: true }); } catch {} }
+// Recordings from before 0.28 can have a broken clock (see CLOCK): put those right, one at a time. The old file goes only once the new one is good.
+async function shown(f) {                 // the length players show: it's written at the front of the file
+  const h = await fs.promises.open(f, 'r');
+  try {
+    const { buffer: b, bytesRead } = await h.read(Buffer.alloc(65536), 0, 65536, 0), i = b.subarray(0, bytesRead).indexOf('mvhd');
+    if (i < 0 || i > 65000) return 0;
+    return b[i + 4] ? Number(b.readBigUInt64BE(i + 28)) / b.readUInt32BE(i + 24) : b.readUInt32BE(i + 20) / b.readUInt32BE(i + 16);
+  } finally { await h.close(); }
+}
+async function repair() {
+  for (const j of db.prepare("SELECT * FROM dvr_jobs WHERE status = 'done' AND fixed = 0 AND file LIKE '%.mp4' ORDER BY start DESC").all()) {
+    if (!sizeOf(j.file)) continue;                                        // its drive isn't there now: next time
+    const was = await probe(j.file); let good = !!was.h;
+    was.secs = Math.max(was.secs || 0, await shown(j.file).catch(() => 0));
+    if (was.secs && j.secs > 30 && was.secs > j.secs * 1.25 + 120) {
+      const out = j.file.slice(0, -4) + '.repair.mp4', st = await fs.promises.statfs(path.dirname(j.file)).catch(() => null);
+      if (!st || st.bavail * st.bsize < sizeOf(j.file) * 1.1 + GB) continue;
+      const code = await new Promise((d) => { const p = spawn('ffmpeg', ['-v', 'error', '-nostdin', '-y', '-i', j.file, '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy', ...CLOCK, '-movflags', '+faststart', out], { stdio: 'ignore' }); p.on('error', () => d(1)); p.on('close', d); });
+      const now = code === 0 ? await probe(out) : {};
+      if (now.h) now.secs = Math.max(now.secs, await shown(out).catch(() => 0));
+      if (now.h && now.secs > j.secs * 0.5 && now.secs < was.secs * 0.9 && sizeOf(out) > sizeOf(j.file) * 0.5 && getJob(j.id)) { fs.renameSync(out, j.file); db.prepare('UPDATE dvr_jobs SET size = ? WHERE id = ?').run(sizeOf(j.file), j.id); console.log(`[dvr] repaired the timeline of ${j.title}: ${Math.round(was.secs / 60)} -> ${Math.round(now.secs / 60)} min`); }
+      else { fs.rmSync(out, { force: true }); good = true; }
+    }
+    if (good) db.prepare('UPDATE dvr_jobs SET fixed = 1, res = COALESCE(res, ?) WHERE id = ?').run(`${was.h}p`, j.id);
+  }
+}
+setTimeout(() => repair().catch((e) => console.warn('[dvr] repair', e.message)), 25e3).unref();
 setInterval(tick, 20e3).unref();
 setTimeout(tick, 5000).unref();
 
