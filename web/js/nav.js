@@ -82,6 +82,8 @@
         }
       }
     }
+    // nothing further that way: the YouTube window (right) and the music bar (down) are always one press away
+    if (!best && scope === document && (dir === 'right' || dir === 'down') && !cur.closest('#ytBox, #mbar, #mnp')) best = document.querySelector(dir === 'right' ? '#ytBox:not([hidden], .docked) #ytX' : '#mbar:not([hidden]) #mbPP');
     if (best) focus(best); else if (dir === 'up' && scope === document) window.scrollTo(0, 0);
   }
 

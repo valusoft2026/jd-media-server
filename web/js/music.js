@@ -18,11 +18,13 @@
     <div class="mb-c"><button class="nav" id="mbPrev" aria-label="Previous">⏮</button><button class="nav mb-pp" id="mbPP" aria-label="Play or pause">▶</button><button class="nav" id="mbNext" aria-label="Next">⏭</button></div>
     <input type="range" id="mbVol" min="0" max="100" value="80" aria-label="Volume" class="nav"><button class="nav" id="mbFull" aria-label="Full-screen player" title="Full-screen player">⤢</button><button class="nav mb-x" id="mbStop" aria-label="Stop">✕</button>`;
   document.body.appendChild(bar);
-  const ytBox = document.createElement('div'); ytBox.id = 'ytBox'; ytBox.hidden = true; document.body.appendChild(ytBox);
+  const ytBox = document.createElement('div'); ytBox.id = 'ytBox'; ytBox.hidden = true;
+  ytBox.innerHTML = '<div class="yt-top"><button class="nav" id="ytBig">Open player</button><button class="nav" id="ytX">✕ Close</button></div><div class="yt-v"></div>';
+  document.body.appendChild(ytBox);
   // Big "now playing" panel: the screen splits while music plays on the Music pages
   const np = document.createElement('aside');
   np.id = 'mnp'; np.hidden = true;
-  np.innerHTML = `<div class="np-bg" id="npBg"></div><canvas class="np-viz" id="npViz"></canvas><div class="np-top"><span id="npSrc"></span><span><button class="nav np-hide np-skinb" id="npSkin" title="Player look">Look</button> <button class="nav np-hide" id="npFull" aria-label="Full screen" title="Full screen">⤢</button> <button class="nav np-hide" id="npHide" aria-label="Hide player">⟩</button></span></div>
+  np.innerHTML = `<div class="np-bg" id="npBg"></div><canvas class="np-viz" id="npViz"></canvas><div class="np-top"><span id="npSrc"></span><span><button class="nav np-hide np-skinb" id="npSkin" title="Player look">Look</button> <button class="nav np-hide" id="npFull" aria-label="Full screen" title="Full screen">⤢</button> <button class="nav np-hide" id="npHide" aria-label="Hide player">⟩</button> <button class="nav np-hide np-skinb" id="npStop">✕ Stop</button></span></div>
     <div class="np-art" id="npArt"></div><h2 id="npTitle"></h2><div class="np-sub" id="npSub"></div>
     <div class="np-seek"><span id="npPos">0:00</span><input type="range" id="npBar" min="0" max="1000" value="0" class="nav" aria-label="Position"><span id="npDur"></span></div>
     <div class="np-c"><button class="nav" id="npShuf" aria-label="Shuffle" title="Shuffle">⤮</button><button class="nav" id="npPrev" aria-label="Previous" title="Previous">⏮</button><button class="nav" id="npBack" aria-label="Back 10 seconds" title="Back 10 s">↺10</button>
@@ -37,13 +39,25 @@
     const on = !!wantPanel();
     np.hidden = !on; document.body.classList.toggle('mnp-open', on);
     bar.hidden = !P.src || on; document.body.classList.toggle('has-mbar', !!P.src && !on);
+    np.classList.toggle('yt', P.src === 'youtube');
     if (on) { applySkin(); tickPanel(); viz(); }
+    dock();
   }
+  // YouTube's picture sits in the panel where the cover goes; on other pages it's the small window in the corner
+  function dock() {
+    const on = !np.hidden && !ytBox.hidden, st = ytBox.style;
+    ytBox.classList.toggle('docked', on);
+    if (!on) { st.left = st.top = st.width = st.height = st.zIndex = ''; return; }
+    const b = $('#npArt').getBoundingClientRect();
+    st.left = `${b.left}px`; st.top = `${b.top}px`; st.width = `${b.width}px`; st.height = `${b.height}px`; st.zIndex = np.classList.contains('full') ? 201 : 56;
+  }
+  new ResizeObserver(dock).observe($('#npArt')); new ResizeObserver(dock).observe(np);
+  window.addEventListener('resize', dock); np.addEventListener('scroll', dock, true);
   window.addEventListener('hashchange', () => setTimeout(layout, 0));
   $('#npHide').onclick = () => { if (np.classList.contains('full')) return exitFull(); localStorage.setItem('jd.mnp', '0'); layout(); };
   // ---- full screen: big art, blurred backdrop, moving visual ----
-  function enterFull() { np.classList.add('full'); np.requestFullscreen?.().catch(() => {}); $('#npFull').textContent = '⤡'; viz(); }
-  function exitFull() { np.classList.remove('full'); if (document.fullscreenElement === np) document.exitFullscreen().catch(() => {}); $('#npFull').textContent = '⤢'; }
+  function enterFull() { np.classList.add('full'); (P.src === 'youtube' ? document.documentElement : np).requestFullscreen?.().catch(() => {}); setTimeout(dock, 60); $('#npFull').textContent = '⤡'; viz(); }
+  function exitFull() { np.classList.remove('full'); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); setTimeout(dock, 60); $('#npFull').textContent = '⤢'; }
   $('#npFull').onclick = () => (np.classList.contains('full') ? exitFull() : enterFull());
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && np.classList.contains('full')) exitFull(); });
   np.addEventListener('keydown', (e) => { if (e.key === 'Escape' && np.classList.contains('full')) { e.stopPropagation(); exitFull(); } });
@@ -166,7 +180,7 @@
     if (except !== 'radio') { radio.pause(); radio.removeAttribute('src'); radio.load(); if (hls) { hls.destroy(); hls = null; } }
     if (except !== 'spotify' && SP.player && P.src === 'spotify') await SP.player.pause().catch(() => {});
     if (except !== 'apple' && AM.mk && P.src === 'apple') { try { AM.mk.stop(); } catch {} }
-    if (except !== 'youtube') { ytBox.innerHTML = ''; ytBox.hidden = true; }
+    if (except !== 'youtube') { $('.yt-v', ytBox).innerHTML = ''; ytBox.hidden = true; }
   }
   const amArt = (a, n = 300) => (a?.url || '').replace('{w}x{h}', `${n}x${n}`);
   const engines = {
@@ -204,7 +218,27 @@
   $('#mbFull').onclick = () => M.fullscreen();
   $('#mbPrev').onclick = () => engines[P.src]?.prev?.();
   $('#mbVol').oninput = (e) => engines[P.src]?.vol(Number(e.target.value) / 100);
-  $('#mbStop').onclick = async () => { await stopAll(); setPlaying(false); P.src = null; layout(); };
+  async function stop() {
+    const lost = np.contains(document.activeElement) || ytBox.contains(document.activeElement) || bar.contains(document.activeElement);
+    if (np.classList.contains('full')) exitFull();
+    await stopAll(); setPlaying(false); P.src = null; layout();
+    const f = lost && document.querySelector('#view .nav'); if (f) window.JDNav ? window.JDNav.focus(f) : f.focus({ preventScroll: true });
+  }
+  $('#mbStop').onclick = $('#npStop').onclick = $('#ytX').onclick = stop;
+  $('#ytBig').onclick = () => { localStorage.setItem('jd.mnp', '1'); if ((location.hash || '').startsWith('#/music')) layout(); else location.hash = '#/music/youtube'; setTimeout(() => { const f = $('#npPP'); if (!np.hidden) window.JDNav ? window.JDNav.focus(f) : f.focus(); }, 500); };
+  // Back: out of the full-screen player first; and on the Home screen, where there's nothing left to go back to, it closes the YouTube window
+  document.addEventListener('nav:back', (e) => {
+    if ($('#modal') || $('#spine.wide')) return;
+    if (np.classList.contains('full')) { e.stopImmediatePropagation(); return exitFull(); }
+    if (ytBox.hidden || (location.hash || '#/') !== '#/') return;
+    e.stopImmediatePropagation(); stop();
+    history.replaceState(history.state, '', '#/-'); setTimeout(() => history.replaceState(history.state, '', '#/'), 0);      // (so the TV app doesn't count this press as leaving JD)
+  }, true);
+  // With a remote, YouTube's frame must never swallow the buttons
+  window.addEventListener('blur', () => setTimeout(() => {
+    const f = document.activeElement; if (!f || f.tagName !== 'IFRAME' || !ytBox.contains(f) || !document.documentElement.classList.contains('tv') || document.documentElement.classList.contains('desk')) return;
+    const t = np.hidden ? $('#ytX') : $('#npPP'); window.focus(); f.blur(); window.JDNav ? window.JDNav.focus(t) : t.focus();
+  }, 0));
   // Tapping the mini bar opens the big player
   $('#mbArt').onclick = $('.mb-t', bar).onclick = () => { localStorage.setItem('jd.mnp', '1'); if (!(location.hash || '').startsWith('#/music')) location.hash = `#/music/${P.src === 'radio' ? 'radio' : P.src}`; else layout(); };
   // Remote / keyboard media keys control music when no video is on screen
@@ -470,14 +504,14 @@
     await stopAll('youtube');
     const ids = list.slice(i).map((x) => x.id);
     ytBox.hidden = false;
-    ytBox.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${ids[0]}?autoplay=1&enablejsapi=1&playlist=${ids.slice(1).join(',')}&origin=${encodeURIComponent(location.origin)}" allow="autoplay; encrypted-media" title="YouTube player"></iframe>`;
+    $('.yt-v', ytBox).innerHTML = `<iframe tabindex="-1" src="https://www.youtube-nocookie.com/embed/${ids[0]}?autoplay=1&enablejsapi=1&playlist=${ids.slice(1).join(',')}&origin=${encodeURIComponent(location.origin)}" allow="autoplay; encrypted-media" title="YouTube player"></iframe>`;
     show({ title: list[i].title, sub: list[i].channel, art: list[i].thumb }, 'youtube'); meta(P.item); setPlaying(true);
   }
   async function youtubePage(q) {
     setCrumbs([['Music', '#/music'], ['YouTube Music', '']]); setGlow('#FF0000'); backdrop('');
     const c = await cfg();
     if (!c.youtube) return (view.innerHTML = `${tabs('youtube')}${setupNote('YouTube Music', 'a free YouTube API key')}`);
-    view.innerHTML = `${tabs('youtube')}<form class="wsearch" id="yF"><input class="inp nav" id="yQ" placeholder="Search songs and music videos" value="${esc(q || '')}" autocomplete="off"><button class="btn primary nav">Search</button></form><div class="tip">Plays in YouTube’s own player (shown small in the corner). For your YouTube Music library and playlists, open YouTube Music under More services.</div><div class="mgrid" id="yList" style="margin-top:14px"></div>`;
+    view.innerHTML = `${tabs('youtube')}<form class="wsearch" id="yF"><input class="inp nav" id="yQ" placeholder="Search songs and music videos" value="${esc(q || '')}" autocomplete="off"><button class="btn primary nav">Search</button></form><div class="tip">Plays in YouTube’s own player (in the player on the right, or a small window on other pages). For your YouTube Music library and playlists, open YouTube Music under More services.</div><div class="mgrid" id="yList" style="margin-top:14px"></div>`;
     $('#yF').onsubmit = (e) => { e.preventDefault(); const v = $('#yQ').value.trim(); if (v) location.hash = '#/music/youtube/search/' + encodeURIComponent(v); };
     if (!q) return;
     try {
