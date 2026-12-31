@@ -6,7 +6,8 @@ ejs/
 .env
 docker-compose.override.yml
 streaming/.env
-streaming/pcsx2-config/
+streaming/*-config/
+streaming/docker-compose.override.yml
 clients/*/node_modules/
 clients/*/dist/
 clients/android/app/build/

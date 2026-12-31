@@ -1,4 +1,4 @@
-# JD Media Server — streamed consoles: PlayStation 2, Xbox 360, PlayStation 3
+# JD Media Server — streamed consoles: PlayStation 2, GameCube / Wii, Xbox 360, PlayStation 3
 # A separate Docker project. It does not change JD's own docker-compose.yml.
 # Nothing here is published to the internet: no "ports:" — JD reaches it on JD's own Docker network.
 name: jd-streaming
@@ -41,6 +41,45 @@ services:
       - ./pcsx2-config:/config
       - ${JD_DATA}/streaming/ps2-inis:/config/.config/PCSX2/inis   # JD's PS2 BIOS picker writes PCSX2.ini here
       - ${GAMES_HOST}:/games:ro        # same games JD sees, read-only
+      - /media:/games/_JD/ext/media:ro,rslave   # game locations JD links from other drives (same paths as in JD)
+      - /mnt:/games/_JD/ext/mnt:ro,rslave
+    networks: [jd]
+
+  # GameCube and Wii (Dolphin) — only starts with:  docker compose --profile gc up -d
+  jd-dolphin:
+    build: { context: ./emu, args: { EMU: dolphin, BASE: 'lscr.io/linuxserver/dolphin:latest' } }
+    image: jd-streaming-dolphin
+    container_name: jd-dolphin
+    profiles: [gc]
+    restart: unless-stopped
+    shm_size: "1gb"
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/New_York
+      - BROKER_SECRET=${BROKER_SECRET}
+      - ROM_ROOT=/games
+      - CUSTOM_USER=jd
+      - PASSWORD=${STREAM_PASSWORD}
+      - PIXELFLUX_WAYLAND=false
+      - DRINODE=${DRINODE}
+      - DRI_NODE=${DRINODE}
+      - SELKIES_MANUAL_WIDTH=${STREAM_WIDTH:-1920}   # consoles output 720p/1080p; a 4K-ish desktop stream only adds lag
+      - SELKIES_MANUAL_HEIGHT=${STREAM_HEIGHT:-1080}
+      - MESA_VK_DEVICE_SELECT=${GPU_ID}   # Vulkan on that card, not the built-in graphics
+      - SELKIES_ENCODER=h264enc
+      - SELKIES_USE_CPU=false|locked
+      - HARDEN_DESKTOP=true
+      - SELKIES_ENABLE_CLIPBOARD=false
+      - SUBFOLDER=/stream/gc/
+      - DOLPHIN_SCALE=${DOLPHIN_SCALE:-3}   # picture size: 1 = the console's own, 3 = about 1080p, 6 = 4K
+    devices:
+      - /dev/dri:/dev/dri
+    volumes:
+      - ./dolphin-config:/config
+      - ${GAMES_HOST}:/games:ro
       - /media:/games/_JD/ext/media:ro,rslave   # game locations JD links from other drives (same paths as in JD)
       - /mnt:/games/_JD/ext/mnt:ro,rslave
     networks: [jd]

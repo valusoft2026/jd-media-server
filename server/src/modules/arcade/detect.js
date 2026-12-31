@@ -105,6 +105,8 @@ function hintFromPath(rel, folderRules) {
  */
 function detectSystem(absPath, relPath, size, folderRules) {
   const ext = path.extname(absPath).slice(1).toLowerCase();
+  // GameCube and Wii share their packed formats: the disc itself says which one it is
+  if (['rvz', 'gcz', 'wia', 'ciso', 'gcm', 'wbfs'].includes(ext)) { const d = require('./gameid').gc(absPath); if (d) return d.wii ? 'wii' : 'gc'; }
   const hint = hintFromPath(relPath, folderRules);
   // A folder hint wins when the file type fits that system.
   if (hint) {

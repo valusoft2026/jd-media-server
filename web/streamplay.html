@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>JD · Playing</title>
+<link rel="stylesheet" href="/css/play.css">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: #fff; font-family: Inter, "Segoe UI", system-ui, sans-serif; }
   #game { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
@@ -41,19 +42,21 @@
 <body>
 <iframe id="game" title="Game" allow="autoplay; fullscreen; gamepad; keyboard-map; clipboard-write" referrerpolicy="same-origin"></iframe>
 <div id="hot"></div>
-<button id="tab" title="Game menu: Stop, Invite, Full screen, Back">☰ Menu</button>
+<button id="tab" title="Game menu: Cheats, Restart, Invite, Stop">☰ Menu</button>
 <div id="bar">
   <b id="title">Starting…</b>
-  <button id="invBtn" hidden>Invite</button><button id="stBtn">Stats</button>
+  <button id="chBtn" hidden>Cheats</button><button id="invBtn" hidden>Invite</button><button id="stBtn">Stats</button>
   <button id="fsBtn">Full screen</button>
   <button id="backBtn">Back to JD</button>
   <button id="stopBtn" class="stop">Stop game</button>
 </div>
 <div id="stats" hidden></div>
 <div id="inv" class="inv" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 <div id="msg">Starting the game…<small>The console is starting on the server</small></div>
 <script src="/js/fullscreen.js"></script>
 <script src="/js/touchpad.js"></script>
+<script src="/js/gameback.js"></script>
 <script src="/js/streamplay.js"></script>
 </body>
 </html>

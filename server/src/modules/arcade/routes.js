@@ -68,7 +68,7 @@ r.get('/systems', (req, res) => {
   res.json(SYSTEMS.map((s) => ({
     id: s.id, name: s.name, maker: s.maker, year: s.year, color: s.color, mode: s.mode, native: s.native || null,
     core: s.core || null, games: counts[s.id] || 0, bios: biosStatus(s), threads: !!s.threads, folder: s.folder,
-    stream: require('../streamer').platformFor(s.id)
+    stream: require('../streamer').platformFor(s.id), canStream: require('../streamer').canStream(s.id)
   })));
 });
 // a photo of the real console (downloaded once from Wikipedia, then offline)

@@ -19,6 +19,7 @@
     nds: { f: dia('X', 'Y', 'A', 'B'), m: SS, sh: [[10, 'L']], sr: [[11, 'R']], r: 2 / 3 }, vb: { f: two('B', 'A'), m: SS, sh: [[10, 'L']], sr: [[11, 'R']] },
     psx: { f: PS, m: SS, sh: [[12, 'L2'], [10, 'L1']], sr: [[11, 'R1'], [13, 'R2']], stick: 1, rs: 1 }, psp: { f: PS, m: SS, sh: [[10, 'L']], sr: [[11, 'R']], stick: 1, r: 16 / 9 },
     ps2: { f: PS, m: SS, sh: [[12, 'L2'], [10, 'L1']], sr: [[11, 'R1'], [13, 'R2']], stick: 1, rs: 1 },
+    gc: { f: dia('Y', 'B', 'X', 'A', ['#2f8f4e', '#8a8f98', '#8a8f98', '#b8413f']), m: [[3, 'START']], sh: [[12, 'L']], sr: [[11, 'Z'], [13, 'R']], stick: 1, rs: 1 },
     ps3: { f: PS, m: SS, sh: [[12, 'L2'], [10, 'L1']], sr: [[11, 'R1'], [13, 'R2']], stick: 2, rs: 1, r: 16 / 9 },
     xbox360: { f: dia('Y', 'X', 'B', 'A', ['#2f8f4e', '#b8413f', '#c9a227', '#3b6fb5']), m: [[2, 'BACK'], [3, 'START']], sh: [[12, 'LT'], [10, 'LB']], sr: [[11, 'RB'], [13, 'RT']], stick: 2, rs: 1, r: 16 / 9 },
     segaMS: { f: two('1', '2'), m: [[3, 'START']] }, segaGG: { f: two('1', '2'), m: [[3, 'START']], r: 10 / 9 },

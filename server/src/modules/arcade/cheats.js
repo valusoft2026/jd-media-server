@@ -9,6 +9,7 @@ const express = require('express');
 const config = require('../../core/config');
 const { db, getSetting } = require('../../core/db');
 const { BY_ID } = require('./systems');
+const consoles = require('./consolecheats');            // PS2, GameCube, Wii, Xbox 360, PS3
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS game_cheats (
@@ -23,7 +24,7 @@ CREATE TABLE IF NOT EXISTS user_cheats (
 
 const RAW = 'https://raw.githubusercontent.com/libretro/libretro-database/master/cht';
 // Some consoles share cheats between two lists
-const MORE = { gb: ['Nintendo - Game Boy Color'], ngp: ['SNK - Neo Geo Pocket'], ws: ['Bandai - WonderSwan'] };
+const MORE = { pce: ['NEC - PC Engine CD - TurboGrafx-CD', 'NEC - PC Engine SuperGrafx'], gb: ['Nintendo - Game Boy Color'], ngp: ['SNK - Neo Geo Pocket'], ws: ['Bandai - WonderSwan'] };
 const NONE = new Set(['mame', 'arcade']);                 // the arcade lists there aren't codes this emulator can take
 const dirFor = (sub) => { const d = path.join(config.master, '_JD', 'cheats', sub || ''); fs.mkdirSync(d, { recursive: true }); return d; };
 
@@ -88,6 +89,7 @@ const savedAs = (g) => path.join(dirFor(g.system), `${path.basename(g.file_name 
 
 const busy = new Map();
 async function dbCheats(g, how) {
+  if (consoles.has(g.system)) return streamed(g, how);
   const s = BY_ID[g.system]; if (!s || NONE.has(s.id)) return { list: [], source: 'none' };
   const file = savedAs(g), old = path.join(dirFor(), `${g.id}.cht`);
   if (how !== 'fresh') {
@@ -98,6 +100,32 @@ async function dbCheats(g, how) {
   const p = find(g, file, old).finally(() => busy.delete(file));
   busy.set(file, p);
   return p;
+}
+/** Streamed consoles: found by the id on the disc, saved next to the others as <game file>.json */
+async function streamed(g, how) {
+  const file = savedAs(g).replace(/\.cht$/, '.json');
+  let kept = null; try { kept = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
+  const out = (d, more) => ({ list: sorted(d.list), id: d.id, raw: d.raw, source: 'found', saved: true, ...more });
+  if (kept && how !== 'fresh') return out(kept);
+  if (how === 'saved') return { list: [], source: 'unsaved' };
+  if (!getSetting('allowInternet', config.allowInternetDefault)) return kept ? out(kept, { offline: true }) : { list: [], source: 'offline' };
+  if (busy.has(file)) return busy.get(file);
+  const p = (async () => {
+    const d = await consoles.find(g, dirFor(g.system), (x) => require('../streamer').ranAs(x));
+    if (!d.list.length) return kept ? out(kept, { offline: d.source === 'offline' }) : { list: [], source: d.source, id: d.id };
+    if (!d.part) { fs.writeFileSync(file + '.tmp', JSON.stringify({ id: d.id, list: d.list, raw: d.raw })); fs.renameSync(file + '.tmp', file); }
+    return out(d, { saved: !d.part });
+  })().finally(() => busy.delete(file));
+  busy.set(file, p);
+  return p;
+}
+const sorted = (l) => l.map((c, i) => [c, rank(c.desc), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map((x) => x[0]);
+/** The cheats this person has on for a streamed game, written the way its emulator reads them (null = nothing to write) */
+async function forStream(g, uid) {
+  if (!consoles.has(g.system)) return null;
+  const l = await list(g.id, uid, 'saved'), d = await streamed(g, 'saved'), on = new Set(l.enabled);
+  const cs = l.cheats.filter((c) => on.has(c.key));
+  return { on: cs.length, data: consoles.build(g.system, d.id || consoles.idOf(g, (x) => require('../streamer').ranAs(x)), cs, d.raw) };
 }
 async function find(g, file, old) {
   const had = fs.existsSync(file) ? file : fs.existsSync(old) ? old : null, keep = had ? parseCht(fs.readFileSync(had, 'utf8')) : [];
@@ -144,6 +172,8 @@ r.put('/:id/enabled', json, (req, res) => {
 r.post('/:id', json, (req, res) => {
   const desc = String(req.body?.desc || '').trim().slice(0, 120), code = String(req.body?.code || '').trim().replace(/\s+/g, '+').slice(0, 2000);
   if (!desc || !code) return res.status(400).json({ error: 'Give the cheat a name and a code' });
+  const sys = db.prepare('SELECT system FROM games WHERE id = ?').get(Number(req.params.id))?.system;
+  if (sys && consoles.has(sys) && !consoles.custom(sys, code)) return res.status(400).json({ error: ['x360', 'ps3'].includes(sys) ? 'This console only takes cheats from the list' : 'Codes for this console are pairs of 8 characters, like 2034A1B0 0000270F' });
   db.prepare('INSERT INTO game_cheats(game_id, user_id, descr, code, created_at) VALUES(?,?,?,?,?)').run(Number(req.params.id), req.user.id, desc, code, Date.now());
   res.json({ ok: true });
 });
@@ -153,4 +183,4 @@ r.delete('/:id/:cid', (req, res) => {
   db.prepare('DELETE FROM game_cheats WHERE id = ?').run(c.id);
   res.json({ ok: true });
 });
-module.exports = { router: r, list, parseCht, filesFor };
+module.exports = { router: r, list, parseCht, filesFor, forStream };

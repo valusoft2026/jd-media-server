@@ -16,8 +16,9 @@ const { db } = require('../../core/db');
 const auth = require('../../core/auth');
 
 const DIR = path.join(config.DATA, 'streaming');
-const PLATFORMS = { ps2: { system: 'ps2', name: 'PlayStation 2' }, x360: { system: 'x360', name: 'Xbox 360' }, ps3: { system: 'ps3', name: 'PlayStation 3' } };
-const BY_SYSTEM = Object.fromEntries(Object.entries(PLATFORMS).map(([id, p]) => [p.system, id]));
+// One container each; Dolphin's plays both GameCube and Wii
+const PLATFORMS = { ps2: { systems: ['ps2'], name: 'PlayStation 2' }, gc: { systems: ['gc', 'wii'], name: 'GameCube / Wii' }, x360: { systems: ['x360'], name: 'Xbox 360' }, ps3: { systems: ['ps3'], name: 'PlayStation 3' } };
+const BY_SYSTEM = Object.fromEntries(Object.entries(PLATFORMS).flatMap(([id, p]) => p.systems.map((s) => [s, id])));
 const COOKIE_HOURS = 12;
 
 function cfg(id) {
@@ -28,6 +29,7 @@ function cfg(id) {
   } catch { return null; }
 }
 // Which platform streams a given system (null = not set up)
+const canStream = (system) => BY_SYSTEM[system] || null;     // could be, whether or not it's been switched on
 const platformFor = (system) => { const id = BY_SYSTEM[system]; return id && cfg(id) ? id : null; };
 
 // ---- broker (private API inside the emulator container) ----
@@ -240,7 +242,7 @@ r.post('/:p/launch', json, async (req, res) => {
   const c = cfg(req.params.p);
   if (!c) return fail(res, 404, 'This console isn\'t set up for streaming');
   const g = db.prepare('SELECT id, system, title, path FROM games WHERE id = ?').get(Number(req.body?.gameId));
-  if (!g || g.system !== c.system) return fail(res, 400, `Pick a ${c.name} game`);
+  if (!g || !c.systems.includes(g.system)) return fail(res, 400, `Pick a ${c.name} game`);
   if (c.id === 'ps2' && !chosenBios()) return fail(res, 400, 'Choose a PS2 BIOS first (Settings → Games → PlayStation 2 streaming)');
   if (c.id === 'ps3' && !fs.existsSync(path.join(config.dirs.bios, 'PS3UPDAT.PUP'))) {
     const h = await broker(c, 'GET', '/health', null, 2500).catch(() => null);
@@ -259,16 +261,62 @@ r.post('/:p/launch', json, async (req, res) => {
   const cur = sessions.get(c.id);
   if (cur && cur.owner !== req.user.id && req.user.role !== 'admin') return fail(res, 409, `${cur.ownerName} is playing ${cur.title} on the ${c.name} right now`);
   if (c.id === 'ps2') { try { syncPs2Bios(chosenBios()); } catch (e) { console.warn('[stream] ps2 BIOS copy:', e.message); } }
-  const b = await broker(c, 'POST', '/launch', { rom_path: target }).catch((e) => ({ status: 502, body: { error: e.message } }));
+  const ch = await giveCheats(c, g.id, req.user.id);
+  // which controllers to plug in: go by the disc itself, a packed Wii game may be filed under GameCube
+  const disc = c.id === 'gc' ? require('../arcade/gameid').gc(real) : null;
+  const launch = c.id === 'gc' ? { rom_path: target, system: disc ? (disc.wii ? 'wii' : 'gc') : g.system } : { rom_path: target };
+  const b = await broker(c, 'POST', '/launch', { ...launch, cheats: ch.send }).catch((e) => ({ status: 502, body: { error: e.message } }));
   if (b.status !== 200) return fail(res, 502, `The ${c.name} container refused: ${b.body?.error || b.status}`);
   endSession(c.id);
   const s = { sid: crypto.randomBytes(16).toString('hex'), platform: c.id, owner: req.user.id, ownerName: req.user.name, users: new Set([req.user.id]), slots: new Map([[req.user.id, 1]]), names: new Map([[req.user.id, req.user.name]]),
-    gameId: g.id, title: g.title, started: Date.now(), sockets: new Set() };
+    gameId: g.id, system: g.system, launch, cheats: ch.on, title: g.title, started: Date.now(), sockets: new Set() };
   sessions.set(c.id, s);
   db.prepare(`INSERT INTO user_games(user_id, game_id, play_count, last_played) VALUES(?,?,1,?)
     ON CONFLICT(user_id, game_id) DO UPDATE SET play_count = play_count + 1, last_played = excluded.last_played`).run(req.user.id, g.id, Date.now());
   console.log(`[stream] ${c.id}: ${req.user.name} started ${g.title}`);
-  res.json({ ok: true, platform: c.id });
+  res.json({ ok: true, platform: c.id, cheats: ch.on });
+});
+
+// ---- cheats: the ones switched on for this game, handed to the emulator in its own form ----
+const PS2_CHEATS = () => path.join(DIR, 'ps2-inis', 'cheats');
+async function giveCheats(c, gameId, uid) {
+  const g = db.prepare('SELECT * FROM games WHERE id = ?').get(gameId);
+  let d = null; try { d = await require('../arcade/cheats').forStream(g, uid); } catch (e) { console.warn('[stream] cheats:', e.message); }
+  if (c.id !== 'ps2') return { on: d?.on || 0, send: d?.data || null };
+  // PCSX2 reads them from its settings folder, which JD shares with the container
+  const dir = PS2_CHEATS();
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    for (const f of fs.readdirSync(dir)) if (/\.pnach$/i.test(f) && f !== d?.data?.name) fs.rmSync(path.join(dir, f), { force: true });
+    if (d?.data) { fs.writeFileSync(path.join(dir, d.data.name), d.data.text); fs.chownSync(path.join(dir, d.data.name), 1000, 1000); }
+    fs.chownSync(dir, 1000, 1000);
+  } catch (e) { if (e.code !== 'EPERM') console.warn('[stream] ps2 cheats:', e.message); }
+  return { on: d?.data ? d.on : 0, send: undefined };
+}
+/** A compressed PS2 game can't be read from here: PCSX2 writes which one it is in its log once it has started */
+function ranAs(g) {
+  const s = sessions.get('ps2');
+  if (g.system !== 'ps2' || !s || s.gameId !== g.id) return null;
+  try {
+    const f = path.join(DIR, 'ps2-inis', 'logs', 'emulog.txt'); if (fs.statSync(f).mtimeMs < s.started - 60000) return null;
+    const t = fs.readFileSync(f, 'latin1'), serial = [...t.matchAll(/Serial:\s*([A-Z]{4}-\d{5})/g)].pop()?.[1] || '', crc = [...t.matchAll(/\bCRC:?\s*=?\s*([0-9A-F]{8})\b/g)].map((m) => m[1]).filter((x) => !/^0+$/.test(x)).pop();
+    return crc ? { serial, crc } : null;
+  } catch { return null; }
+}
+// Cheats changed while playing. PS2 takes them on the spot (the page presses PCSX2's "reload" key); the others when the game starts again.
+r.post('/:p/cheats', json, async (req, res) => {
+  const c = cfg(req.params.p), s = sessions.get(req.params.p);
+  if (!c || !s) return fail(res, 404, 'No game running');
+  if (s.owner !== req.user.id) return fail(res, 403, 'Only the player who started the game can change its cheats');
+  const ch = await giveCheats(c, s.gameId, req.user.id);
+  if (!req.body?.restart) { s.cheats = ch.on; return res.json({ ok: true, on: ch.on, live: c.id === 'ps2' }); }
+  const h = c.id === 'ps2' ? null : await broker(c, 'GET', '/health', null, 2500).catch(() => null);
+  if (ch.on && h?.status === 200 && !h.body?.cheats) return fail(res, 409, `The ${c.name} container is from before cheats. On the server, run setup.sh again in JD's streaming folder`);
+  const b = await broker(c, 'POST', '/launch', { ...s.launch, cheats: ch.send }).catch((e) => ({ status: 502, body: { error: e.message } }));
+  if (b.status !== 200) return fail(res, 502, `The ${c.name} container refused: ${b.body?.error || b.status}`);
+  s.cheats = ch.on; s.started = Date.now();
+  console.log(`[stream] ${c.id}: ${req.user.name} restarted ${s.title}${ch.on ? ` with ${ch.on} cheat(s)` : ''}`);
+  res.json({ ok: true, on: ch.on });
 });
 
 // A fresh one-time link into the stream (each page load asks for one)
@@ -278,7 +326,7 @@ r.post('/:p/open', (req, res) => {
   const slot = s.slots.get(req.user.id) || 0;
   // Selkies' own sharing modes: player 2-4 get their own controller; 0 = watch only
   const hash = slot >= 2 ? `#player${slot}` : slot === 0 ? '#shared' : '';
-  res.json({ url: `/stream/${s.platform}/?jdt=${ticketFor(s, req.user.id)}${hash}`, title: s.title, gameId: s.gameId, mine: s.owner === req.user.id, started: s.started, slot,
+  res.json({ url: `/stream/${s.platform}/?jdt=${ticketFor(s, req.user.id)}${hash}`, title: s.title, gameId: s.gameId, system: s.system, cheats: s.cheats || 0, live: s.platform === 'ps2', mine: s.owner === req.user.id, started: s.started, slot,
     players: [...s.users].map((u) => ({ id: u, name: s.names.get(u), slot: s.slots.get(u) || 0 })) });
 });
 
@@ -327,9 +375,11 @@ function syncPs2Bios(file) {
   fs.mkdirSync(own, { recursive: true });
   for (const f of fs.readdirSync(own)) if (/\.bin$/i.test(f) && f !== file) fs.rmSync(path.join(own, f), { force: true });
   if (!fs.existsSync(path.join(own, file))) fs.copyFileSync(path.join(config.dirs.bios, file), path.join(own, file));
+  for (const d of ['cheats', 'logs']) { const f = path.join(DIR, 'ps2-inis', d); fs.mkdirSync(f, { recursive: true }); try { fs.chownSync(f, 1000, 1000); } catch {} }
   try { fs.chownSync(own, 1000, 1000); for (const f of fs.readdirSync(own)) fs.chownSync(path.join(own, f), 1000, 1000); } catch {}
   setIni({ UI: { SettingsVersion: '1', SetupWizardIncomplete: 'false', StartFullscreen: 'true', HideMouseCursor: 'true', ConfirmShutdown: 'false' },
-    Folders: { Bios: '/config/.config/PCSX2/inis/bios' }, Filenames: { BIOS: file },
+    Folders: { Bios: '/config/.config/PCSX2/inis/bios', Cheats: '/config/.config/PCSX2/inis/cheats', Logs: '/config/.config/PCSX2/inis/logs' },
+    EmuCore: { EnableCheats: 'true' }, Logging: { EnableFileLogging: 'true' }, Hotkeys: { ReloadPatches: 'Keyboard/F7' }, Filenames: { BIOS: file },
     // the stream's 4 virtual controllers (SDL-0..3) are players 1-4; map them like a DualShock 2
     InputSources: { SDL: 'true', SDLControllerEnhancedMode: 'false', Keyboard: 'true' },
     Pad: { MultitapPort1: 'false', MultitapPort2: 'false' }, ...padMap() });
@@ -383,7 +433,7 @@ setInterval(async () => {
     if (c) await broker(c, 'DELETE', '/launch').catch(() => {});
     console.log(`[stream] ${s.platform}: stopped ${s.title} (nobody connected for ${Math.round(IDLE_MS / 60000)} min)`);
   }
-  for (const id of ['x360', 'ps3']) {
+  for (const id of ['gc', 'x360', 'ps3']) {
     const c = cfg(id);
     if (!c || sessions.get(id)) { delete orphanSince[id]; continue; }
     const st = await broker(c, 'GET', '/status', null, 3000).then((r) => r.body).catch(() => null);
@@ -397,4 +447,4 @@ setInterval(async () => {
 }, 60000).unref();
 
 const sessionsInfo = () => [...sessions.values()].map((s) => ({ platform: s.platform, title: s.title, by: s.ownerName, players: [...s.users].map((u) => `${s.names.get(u)}${s.slots.get(u) ? ' (P' + s.slots.get(u) + ')' : ' (watching)'}`), mins: Math.round((Date.now() - s.started) / 60000), connections: s.sockets.size }));
-module.exports = { router: r, proxy, upgrade, platformFor, ps2BiosInfo, ps2BiosList, syncPs2Bios, sessionsInfo };
+module.exports = { router: r, proxy, upgrade, platformFor, canStream, ranAs, ps2BiosInfo, ps2BiosList, syncPs2Bios, sessionsInfo };

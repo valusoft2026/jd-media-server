@@ -495,7 +495,7 @@ let JD_THEMES = [];
 
   // ================= SYSTEMS / CATEGORIES =================
   function sysBadge(s) {
-    if (s.mode === 'native' && !s.stream) return `<span class="badge native">JD PLAYER APP</span>`;
+    if (s.mode === 'native' && !s.stream) return `<span class="badge warn">${s.canStream ? 'NOT SWITCHED ON' : 'NOT PLAYABLE YET'}</span>`;
     if (s.bios && !s.bios.ok) return `<span class="badge warn">NEEDS BIOS</span>`;
     if (s.stream) return `<span class="badge native">STREAMS FROM SERVER${s.id === 'x360' ? ' · EXPERIMENTAL' : ''}</span>`;
     if (s.threads && !window.crossOriginIsolated) return `<span class="badge warn">NEEDS HTTPS</span>`;
@@ -670,7 +670,7 @@ let JD_THEMES = [];
     if (!s.games) {
       setCrumbs([['Arcade', '#/arcade'], [s.name, '']]);
       if (location.hash !== _h) return; view.innerHTML = `<div class="empty-state" style="margin-top:30px"><h2>No ${esc(s.name)} games yet</h2>
-        <p>${s.mode === 'native' && s.stream ? `${esc(s.name)} games run on the server and stream here. Drop them into the <b>${esc(s.folder)}</b> folder of your games folder, or here.` : s.mode === 'native' ? `${esc(s.name)} runs in the JD Player app (${esc(s.native)}) — coming next. Add games now so they’re ready.` : `Drop them into the <b>${esc(s.folder)}</b> folder of your games folder, or here.`}</p>
+        <p>${s.mode === 'native' && s.stream ? `${esc(s.name)} games run on the server and stream here. Drop them into the <b>${esc(s.folder)}</b> folder of your games folder, or here.` : s.mode === 'native' ? s.canStream ? `${esc(s.name)} runs on the server, and isn’t switched on yet. You can add games now.` : `JD can’t play ${esc(s.name)} games yet. You can add them to your library.` : `Drop them into the <b>${esc(s.folder)}</b> folder of your games folder, or here.`}</p>
         <div class="actions" style="justify-content:center"><button class="btn primary nav" id="emptyAdd">${icon(I.upload)}Add ${esc(s.name)} games</button></div></div>`;
       $('#emptyAdd').onclick = () => { uploadSystem = id; $('#file').click(); };
       $('#emptyAdd').focus();
@@ -699,7 +699,7 @@ let JD_THEMES = [];
     backdrop(g.art.fanart ? artUrl(g, 'fanart') : g.art.snap ? artUrl(g, 'snap') : g.art.title ? artUrl(g, 'title') : artUrl(g));
     setCrumbs([['Arcade', '#/arcade'], [s.name, `#/system/${s.id}`], [g.title, '']]);
     const streamed = s.mode === 'native' && s.stream ? s.stream : null; // runs on the server and streams here
-    const blocked = s.mode === 'native' && !streamed ? `Plays in the JD Player app (${s.native}) — next build`
+    const blocked = s.mode === 'native' && !streamed ? (s.canStream ? `${s.name} isn’t switched on yet on this server` : `JD can’t play ${s.name} games yet`)
       : s.bios && !s.bios.ok ? `Needs a BIOS file: ${s.bios.files.filter((f) => f.required).map((f) => f.file).join(' or ')} (Settings → Games)`
       : s.threads && !window.crossOriginIsolated ? 'This system needs HTTPS — open JD through your subdomain' : '';
     if (location.hash !== _h) return; view.innerHTML = `<section class="gamepage" style="--c:${s.color}">
@@ -712,18 +712,18 @@ let JD_THEMES = [];
         <h1>${esc(g.title)}</h1>
         <div class="muted">${[g.developer, g.publisher && g.publisher !== g.developer ? g.publisher : ''].filter(Boolean).map(esc).join(' · ') || esc(g.file)}</div>
         <div class="actions">
-          <button class="btn primary nav" id="playBtn" ${blocked ? 'disabled' : ''}>${icon(I.play)}Play</button>
+          <button class="btn primary nav" id="playBtn">${icon(I.play)}Play</button>
           ${g.hasSave && !blocked && !streamed ? `<button class="btn nav" id="resumeBtn">${icon(I.resume)}Resume</button>` : ''}
           ${!blocked && g.playable ? `<button class="btn nav" id="onlineBtn">${icon(I.globe)}Play online</button>` : ''}
           <button class="btn nav" id="favBtn">${icon(I.star)}${g.favorite ? 'Unfavorite' : 'Favorite'}</button>
-          ${!blocked && g.playable ? `<button class="btn nav" id="cheatsBtn">Cheats</button>` : ''}
+          ${!blocked && (g.playable || streamed) ? `<button class="btn nav" id="cheatsBtn">Cheats</button>` : ''}
           <button class="btn nav" id="editBtn">${icon(I.edit)}Edit info</button>
         </div>
         <div class="note">${blocked ? `<span style="color:var(--warn)">${esc(blocked)}</span>` : streamed ? `<span><span class="dot"></span>Runs on the server and streams here</span>` : `<span><span class="dot"></span>${padSummary(g)}</span>`}${g.playCount ? `<span>Played ${g.playCount}× · ${ago(g.lastPlayed)}</span>` : ''}<span>${fmtSize(g.size)}</span></div>
         <div class="shots">${g.art.title ? `<img src="${artUrl(g, 'title')}" alt="Title screen">` : ''}${g.art.snap ? `<img src="${artUrl(g, 'snap')}" alt="Screenshot">` : ''}${g.art.back ? `<img src="${artUrl(g, 'back')}" alt="Back cover">` : ''}${g.art.disc ? `<img src="${artUrl(g, 'disc')}" alt="Disc" style="object-fit:contain">` : ''}${g.art.logo ? `<img src="${artUrl(g, 'logo')}" alt="Logo" style="object-fit:contain;background:rgba(0,0,0,.25)">` : ''}</div>
         ${artCredits(g)}
       </div></section>`;
-    $('#playBtn').onclick = () => streamed ? playStreamed(g, streamed) : launch(g, false);
+    $('#playBtn').onclick = () => blocked ? whyNot(s, blocked) : streamed ? playStreamed(g, streamed) : launch(g, false);
     if ($('#resumeBtn')) $('#resumeBtn').onclick = () => launch(g, true);
     if ($('#onlineBtn')) $('#onlineBtn').onclick = () => playOnline(g);
     $('#favBtn').onclick = async () => { await api(`/api/arcade/games/${g.id}/favorite`, { method: 'POST' }); toast(g.favorite ? 'Removed from favorites' : `★ Added to favorites`); gamePage(g.id); };
@@ -733,7 +733,14 @@ let JD_THEMES = [];
       $('.note').insertAdjacentHTML('beforeend', `<span>${g.versions.length + 1} versions — showing the best one</span>`);
       $('.gi').insertAdjacentHTML('beforeend', `<details class="tip" style="margin-top:12px"><summary>Other versions (${g.versions.length})</summary>${g.versions.map((v) => `<div style="margin:6px 0"><a class="nav" href="#/game/${v.id}">${esc(v.canon || v.file_name)}</a></div>`).join('')}</details>`);
     }
-    (blocked ? $('#favBtn') : $('#resumeBtn') || $('#playBtn')).focus({ preventScroll: true });
+    ($('#resumeBtn') || $('#playBtn')).focus({ preventScroll: true });
+  }
+  // Play on a game this server can't start yet: say why, and what to do about it
+  function whyNot(s, why) {
+    const cmd = `cd streaming && sudo ./setup.sh${{ ps2: '', gc: ' gc', x360: ' x360', ps3: ' ps3' }[s.canStream] ?? ''}`;
+    modal(`<h2>${esc(why)}</h2><div class="tip">${s.mode !== 'native' ? 'Add it under Settings → Games and the game will play.' : !s.canStream ? 'The game stays in your library with its cover and details.'
+      : `${esc(s.name)} games are too heavy for a browser, so they run on the server and stream here. ${isAdmin() ? `It takes one command on the server, in JD’s folder:<br><br><code>${esc(cmd)}</code><br><br>It downloads and starts the emulator (a few minutes the first time). Then press Play again.` : 'Ask the person who runs this JD to switch it on.'}`}</div>
+      <div class="actions"><button class="btn primary nav" data-close>OK</button></div>`);
   }
   // Cheats chosen here come on when the game starts (and when you host it online)
   async function cheatsModal(g, fresh) {
@@ -741,7 +748,7 @@ let JD_THEMES = [];
     const r = await api(`/api/arcade/cheats/${g.id}${fresh ? '?fresh=1' : ''}`);
     const on = new Set(r.enabled);
     const m = modal(`<h2>Cheats — ${esc(g.title)}</h2>
-      <div class="tip">${r.cheats.length ? `Turn on what you want; they start with the game, and Cheats in the pause menu changes them while you play. The list is saved with the game, so it works without internet too. In online games the host’s cheats apply to everyone.` : r.source === 'offline' ? 'Internet is off, so the cheat list can’t be downloaded. You can add your own codes.' : 'No cheats in the database for this game. You can add your own Game Genie / Action Replay / GameShark codes.'}</div>
+      <div class="tip">${r.cheats.length ? `Turn on what you want; they start with the game, and Cheats in the pause menu changes them while you play. The list is saved with the game, so it works without internet too. In online games the host’s cheats apply to everyone.` : r.source === 'offline' ? 'Internet is off, so the cheat list can’t be downloaded. You can add your own codes.' : r.source === 'unread' ? 'This game file is compressed, so JD can’t tell which version it is until it has run. Start the game once, then open Cheats in its game menu.' : 'No cheats in the database for this game. You can add your own Game Genie / Action Replay / GameShark codes.'}</div>
       <input class="inp nav" id="chQ" placeholder="Search cheats" style="margin:10px 0">
       <div class="list" id="chList" style="max-height:46vh;overflow:auto"></div>
       <details class="tip" style="margin-top:10px"><summary>Add your own code</summary><div class="field"><input class="inp nav" id="chDesc" placeholder="Name, like Infinite lives"><input class="inp nav" id="chCode" placeholder="Code"><button class="btn small nav" id="chAdd">Add</button></div></details>
@@ -1201,7 +1208,7 @@ let JD_THEMES = [];
           <div class="grow"><b>${esc(b.name)}</b> <span class="tip">${used ? `${b.games} game${b.games === 1 ? '' : 's'} in your library` : 'no games yet'}</span><div class="tip">${b.files.map((f) => `${esc(f.file)}${f.present ? ' ✓' : ''}${f.note ? ` <i>(${esc(f.note)})</i>` : ''}`).join(' · ')}</div></div>
           ${admin ? (b.id === 'ps2' ? `<button class="btn small nav" id="ps2Up2">${icon(I.upload)}Upload</button>` : `<button class="btn small nav" data-bios="${esc(b.files[0].file)}">${icon(I.upload)}Upload</button>`) : ''}</div>`; }).join('')}</div>
         <input type="file" id="biosFile" hidden></div>
-      ${admin ? `<div class="panel"><h3>Streamed consoles</h3><div class="tip">Heavy consoles run on this server and stream into JD (Radeon video encoding). Turn one on with <code>sudo ./setup.sh x360 ps3</code> in JD's <code>streaming</code> folder.</div>
+      ${admin ? `<div class="panel"><h3>Streamed consoles</h3><div class="tip">Heavy consoles run on this server and stream into JD (Radeon video encoding). Turn one on with <code>sudo ./setup.sh gc x360 ps3</code> (gc = GameCube and Wii) in JD's <code>streaming</code> folder.</div>
         <div class="list">${streams.map((p) => `<div class="li"><span class="state ${p.ready ? 'ok' : 'warn'}">${p.ready ? 'READY' : 'OFF'}</span><div class="grow"><b>${esc(p.name)}</b><div class="tip">${p.playing ? `Playing ${esc(p.playing.title)} (${esc(p.playing.by)})` : p.id === 'ps3' && p.ready && !p.firmware ? 'Needs the PS3 system software: download PS3UPDAT.PUP from playstation.com and put it in _JD/bios' : p.ready ? 'Ready — press Play on a game' : 'Not started'}</div></div></div>`).join('')}</div></div>` : ''}
       ${admin && ps2 ? `<div class="panel"><h3>PlayStation 2 streaming</h3>
         <div class="tip" style="margin-bottom:10px">PS2 games run on the server and stream to the browser. PCSX2 needs a PS2 BIOS dumped from your own console (4 MB <code>.bin</code>). JD reads the version and region inside each file; choose the one to use.</div>

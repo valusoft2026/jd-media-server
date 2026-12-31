@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Start JD's streamed consoles next to JD (JD itself is not touched).
 #   sudo ./setup.sh            → PlayStation 2
+#   sudo ./setup.sh gc         → also GameCube and Wii
 #   sudo ./setup.sh x360 ps3   → also Xbox 360 and PlayStation 3 (each is built once, ~10 minutes)
+# What you turned on before stays on.
 set -euo pipefail
 cd "$(dirname "$0")"
 JD=jd-media-center
@@ -30,7 +32,7 @@ GPU_ID=$(printf '%s:%s' "$(sed 's/^0x//' /sys/class/drm/$RV/device/vendor 2>/dev
 [ -f .env ] && . ./.env || true
 # which modern consoles to run (remembered, so later "docker compose up -d" keeps them)
 PROFILES="${COMPOSE_PROFILES:-}"
-for a in "$@"; do case "$a" in x360|ps3) case ",$PROFILES," in *",$a,"*) ;; *) PROFILES="${PROFILES:+$PROFILES,}$a" ;; esac ;; *) echo "Unknown console: $a (use x360 or ps3)"; exit 1 ;; esac; done
+for a in "$@"; do [ "$a" = wii ] && a=gc; case "$a" in gc|x360|ps3) case ",$PROFILES," in *",$a,"*) ;; *) PROFILES="${PROFILES:+$PROFILES,}$a" ;; esac ;; *) echo "Unknown console: $a (use gc, x360 or ps3)"; exit 1 ;; esac; done
 BROKER_SECRET=${BROKER_SECRET:-$(head -c 32 /dev/urandom | base64 | tr -d '/+=' | head -c 43)}
 STREAM_PASSWORD=${STREAM_PASSWORD:-$(head -c 32 /dev/urandom | base64 | tr -d "/+=" | head -c 40)}
 cat > .env <<ENV
@@ -60,10 +62,10 @@ chown -R 1000:1000 "$JD_DATA/streaming/ps2-inis"
 mkdir -p pcsx2-config/.XDG && chmod 700 pcsx2-config/.XDG
 chown -R 1000:1000 pcsx2-config
 
-# Xbox 360 / PS3: JD reaches each the same way as the PS2 (same secret and stream password)
-for p in x360 ps3; do
+# GameCube + Wii / Xbox 360 / PS3: JD reaches each the same way as the PS2 (same secret and stream password)
+for p in gc x360 ps3; do
   case ",$PROFILES," in *",$p,"*) ;; *) continue ;; esac
-  host=$([ $p = x360 ] && echo jd-xenia || echo jd-rpcs3); dir=$([ $p = x360 ] && echo xenia-config || echo rpcs3-config)
+  case $p in gc) host=jd-dolphin; dir=dolphin-config ;; x360) host=jd-xenia; dir=xenia-config ;; ps3) host=jd-rpcs3; dir=rpcs3-config ;; esac
   printf '{ "host": "%s", "http": 3000, "broker": 8000, "secret": "%s", "password": "%s", "romRoot": "/games", "ext": true }\n' "$host" "$BROKER_SECRET" "$STREAM_PASSWORD" > "$JD_DATA/streaming/$p.json"
   chmod 600 "$JD_DATA/streaming/$p.json"
   mkdir -p $dir/.XDG && chmod 700 $dir/.XDG && chown -R 1000:1000 $dir
@@ -79,7 +81,7 @@ echo "JD data:    $JD_DATA"
 if [ "$GPU_VENDOR" = nvidia ]; then
   docker info 2>/dev/null | grep -qi nvidia || { echo "NVIDIA card found, but Docker can't use it yet. Install the NVIDIA driver and the NVIDIA Container Toolkit first, then run setup.sh again."; exit 1; }
   { echo "# made by setup.sh for the NVIDIA card — deleted again if you go back to AMD/Intel"; echo "services:"
-    for svc in jd-pcsx2 jd-xenia jd-rpcs3; do
+    for svc in jd-pcsx2 jd-dolphin jd-xenia jd-rpcs3; do
       printf '  %s:\n    environment:\n      - NVIDIA_DRIVER_CAPABILITIES=all\n      - NVIDIA_VISIBLE_DEVICES=all\n      - VK_DRIVER_FILES=/etc/vulkan/icd.d/nvidia_icd.json\n      - VK_ICD_FILENAMES=/etc/vulkan/icd.d/nvidia_icd.json\n      - __GLX_VENDOR_LIBRARY_NAME=nvidia\n    deploy:\n      resources:\n        reservations:\n          devices:\n            - driver: nvidia\n              count: all\n              capabilities: [gpu, video, graphics, compute, utility]\n' "$svc"
     done; } > docker-compose.override.yml
 else
@@ -87,7 +89,7 @@ else
 fi
 docker compose up -d --build
 # sound: point each console's programs at the container's sound server (the game launcher starts them without it)
-for pair in "jd-pcsx2:pcsx2-config" "jd-xenia:xenia-config" "jd-rpcs3:rpcs3-config"; do
+for pair in "jd-pcsx2:pcsx2-config" "jd-dolphin:dolphin-config" "jd-xenia:xenia-config" "jd-rpcs3:rpcs3-config"; do
   c=${pair%%:*}; d=${pair#*:}; docker inspect "$c" >/dev/null 2>&1 || continue
   S=""
   for i in $(seq 1 30); do

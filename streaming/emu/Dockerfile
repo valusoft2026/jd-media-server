@@ -1,8 +1,9 @@
-# JD's streamed-console container for modern systems (Xbox 360 = Xenia Canary, PS3 = RPCS3).
+# JD's streamed-console container for modern systems (GameCube and Wii = Dolphin, Xbox 360 = Xenia Canary, PS3 = RPCS3).
 # Same Selkies streaming desktop as the PS2 one (linuxserver's PCSX2 image is the base, so streaming, the
 # virtual controllers and the Radeon encoder work the same way) with JD's small broker to start/stop games.
-# Build with --build-arg EMU=xenia or EMU=rpcs3.
-FROM lscr.io/linuxserver/pcsx2:latest
+# Build with --build-arg EMU=xenia or EMU=rpcs3, or EMU=dolphin with BASE=lscr.io/linuxserver/dolphin:latest (Dolphin is already in that one).
+ARG BASE=lscr.io/linuxserver/pcsx2:latest
+FROM ${BASE}
 ARG EMU=xenia
 ARG EMU_URL=
 ENV TITLE="JD Streaming" JD_EMU=${EMU}

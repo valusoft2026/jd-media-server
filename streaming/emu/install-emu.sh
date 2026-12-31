@@ -3,6 +3,12 @@
 set -e
 EMU="$1"; URL="$2"
 latest() { curl -fsSL "https://api.github.com/repos/$1/releases/latest" | grep -o '"browser_download_url": *"[^"]*"' | sed 's/.*"\(http[^"]*\)"/\1/' | grep -i "$2" | head -n1; }
+if [ "$EMU" = dolphin ]; then        # comes with the base image
+  BIN=$(command -v dolphin-emu || ls /usr/games/dolphin-emu /opt/dolphin/usr/bin/dolphin-emu 2>/dev/null | head -n1)
+  [ -n "$BIN" ] || { echo "Dolphin isn't in this base image"; exit 1; }
+  printf '#!/bin/sh\nexec "%s" "$@"\n' "$BIN" > /usr/local/bin/emu; chmod +x /usr/local/bin/emu
+  echo "dolphin program: $BIN"; exit 0
+fi
 case "$EMU" in
   xenia) [ -n "$URL" ] || URL=$(latest xenia-canary/xenia-canary-releases linux) ;;
   rpcs3) [ -n "$URL" ] || URL=$(latest RPCS3/rpcs3-binaries-linux 'x86_64.*AppImage\|AppImage') ;;
