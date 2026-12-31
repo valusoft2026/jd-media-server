@@ -90,7 +90,7 @@
         loadCatalog().then(() => {
           renderAll(); renderVotes();
           if (isHost() && preselect && (solo ? !L.room.playing && L.room.members.length === 1 && L.room.game?.id !== preselect : !L.room.game)) send({ type: 'select', gameId: preselect });
-          if (L.room.game) fetchRom(L.room.game);
+          if (L.room.game) needRom();
           if (L.room.playing && !L.inGame && L.room.streaming) enterGame({ mode: 'server', game: L.room.game, why: L.room.mode && L.room.mode.why });
           else if (L.room.playing && !L.inGame) toast('A game is in progress — you’ll join the next one.');
         });
@@ -99,12 +99,12 @@
       case 'votes': L.room.votes = m.votes; renderVotes(); return;
       case 'chat': L.room.chat.push(m.chat); renderChat(m.chat); return;
       case 'view': L.room.view = m.view; renderPicker(); return;
-      case 'game': L.room.game = m.game; L.room.members = m.members; renderPlayers(); renderChosen(); if (m.game) fetchRom(m.game); else renderPicker(); return;
-      case 'share': L.room.shareRoms = m.on; renderPlayers(); if (m.on && L.room.game) fetchRom(L.room.game); return;
+      case 'game': L.room.game = m.game; L.room.members = m.members; renderPlayers(); renderChosen(); if (!m.game) { dropRom(); renderPicker(); } return;      // (the 'mode' message right behind this says whether this device needs the game)
+      case 'share': L.room.shareRoms = m.on; renderPlayers(); if (m.on && L.room.game) needRom(); return;
       case 'lan': L.room.lan = m.lan; renderLan(); return;
       case 'turns': L.room.turns = m.on; renderPlayers(); return;
       case 'autocoin': L.room.autoCoin = m.on; toFrame({ k: 'autocoin', on: m.on }); renderPlayers(); return;
-      case 'mode': L.room.playMode = m.playMode; L.room.mode = m.mode; L.room.srvAvailable = m.srvAvailable; renderChosen(); renderPlayers(); return;
+      case 'mode': L.room.playMode = m.playMode; L.room.mode = m.mode; L.room.srvAvailable = m.srvAvailable; if (L.room.game) needRom(); renderChosen(); renderPlayers(); return;
       case 'srv-info': L.room.srvInfo = m.info; if (L.stream) JDStream.info(m.info); return;
       case 'srv-tier': if (L.stream) JDStream.tier(m.tier); return;
       case 'srv-stat': L.sstat = m; if (L.stream) drawStats(); return;
@@ -284,22 +284,43 @@
     const ready = onServer || players.every((p) => p.romReady);
     if (solo && !soloStarted && isHost() && ready && !L.room.playing && L.room.members.length === 1 && g.id === preselect) { soloStarted = true; soloAt = Date.now(); setTimeout(() => send({ type: 'start' }), 300); }
     const tooMany = g.players && players.length > g.players;
-    box.innerHTML = `<div class="chosen" style="--c:${g.color}"><img src="${art(g)}" alt="">
-      <div><span class="tag">${esc(g.systemName)}</span>${g.year ? ` <span class="tag">${g.year}</span>` : ''}${g.genre ? ` <span class="tag">${esc(g.genre)}</span>` : ''}${g.players ? ` <span class="tag mp">1–${g.players} players</span>` : ''}
+    const starting = L.room.playing, pct = Math.round((L.rom?.progress || 0) * 100);
+    const html = `<span class="tag">${esc(g.systemName)}</span>${g.year ? ` <span class="tag">${g.year}</span>` : ''}${g.genre ? ` <span class="tag">${esc(g.genre)}</span>` : ''}${g.players ? ` <span class="tag mp">1–${g.players} players</span>` : ''}
         <h2>${esc(g.title)}</h2>
-        <div class="dl">${L.room.members.map((p) => `<div class="row"><b style="color:${p.slot >= 0 ? SLOTC[p.slot] : 'var(--muted)'}">${p.slot >= 0 ? 'P' + (p.slot + 1) : 'Watching'}</b><span style="width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name)}</span>
-          <div class="bar"><i style="width:${p.romReady ? 100 : p.id === L.me.id ? Math.round((L.rom?.progress || 0) * 100) : 8}%"></i></div><span class="tip">${p.romReady ? 'Ready' : p.id === L.me.id && L.rom?.error ? esc(L.rom.error) : 'Downloading…'}</span></div>`).join('')}</div>
+        <div class="dl">${L.room.members.map((p) => { const mine = p.id === L.me.id, ok = onServer || p.romReady; return `<div class="row"><b style="color:${p.slot >= 0 ? SLOTC[p.slot] : 'var(--muted)'}">${p.slot >= 0 ? 'P' + (p.slot + 1) : 'Watching'}</b><span style="width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name)}</span>
+          <div class="bar"><i ${!ok && mine ? 'data-mydl' : ''} style="width:${ok ? 100 : mine ? 0 : 8}%"></i></div><span class="tip">${ok ? 'Ready' : mine && L.rom?.error ? esc(L.rom.error) : 'Downloading…'}</span></div>`; }).join('')}</div>
         <div class="modeline">${onServer ? '🖥 <b>Runs on the server</b>' : '💻 <b>Runs on each device</b>'}<span>${esc((L.room.mode && L.room.mode.why) || '')}</span></div>
         ${tooMany ? `<div class="tip" style="color:var(--warn);margin-top:8px">This game is for up to ${g.players} players — extra players will only watch.</div>` : ''}
-        <div class="actions">${isHost() ? `<button class="btn primary nav" id="startBtn" ${ready && !L.room.playing ? '' : 'disabled'}>▶  ${ready ? 'Start game' : 'Waiting for downloads…'}</button><button class="btn nav" id="changeBtn">Change game</button>`
-          : `<span class="tip">${ready ? `Waiting for ${esc(L.info.owner)} to start…` : 'Downloading the game to this device…'}</span>`}</div></div></div>`;
-    if ($('#startBtn')) $('#startBtn').onclick = () => { if (!L.room.playing) send({ type: 'start' }); };
-    if ($('#changeBtn')) $('#changeBtn').onclick = () => send({ type: 'select', gameId: null });
+        <div class="actions">${isHost() ? `<button class="btn primary nav" id="startBtn" ${ready && !starting ? '' : 'disabled'}>▶  ${starting ? 'Starting…' : ready ? 'Start game' : 'Waiting for downloads…'}</button><button class="btn nav" id="changeBtn" ${starting ? 'disabled' : ''}>Change game</button>`
+          : `<span class="tip">${starting ? 'Starting…' : ready ? `Waiting for ${esc(L.info.owner)} to start…` : 'Downloading the game to this device…'}</span>`}</div>`;
+    // Only what changed is drawn again: rebuilding the whole card (cover and all) made TVs flicker while a game downloads
+    let card = box.querySelector('.chosen');
+    if (!card || card.dataset.g !== String(g.id)) {
+      box.innerHTML = `<div class="chosen" data-g="${g.id}" style="--c:${g.color}"><img src="${art(g)}" alt=""><div id="chBody"></div></div>`;
+      card = box.querySelector('.chosen'); card._html = '';
+    }
+    if (card._html !== html) {
+      card._html = html;
+      const had = card.contains(document.activeElement) && document.activeElement.id;
+      $('#chBody').innerHTML = html;
+      if ($('#startBtn')) $('#startBtn').onclick = () => { if (!L.room.playing) send({ type: 'start' }); };
+      if ($('#changeBtn')) $('#changeBtn').onclick = () => send({ type: 'select', gameId: null });
+      const f = had && ([$('#' + had), $('#startBtn'), $('#changeBtn')].find((x) => x && !x.disabled)); if (f) f.focus({ preventScroll: true });
+    }
+    const my = card.querySelector('[data-mydl]'); if (my) my.style.width = `${pct}%`;
+  }
+  // The device only needs the game's file when it runs the game itself; the server streams it otherwise
+  function dropRom() { if (L.rom?.stop) L.rom.stop.abort(); if (L.rom?.url) URL.revokeObjectURL(L.rom.url); L.rom = null; }
+  function needRom() {
+    if (!L.room.mode || L.room.playing && L.stream) return;
+    if (L.room.mode.now === 'server') { if (L.rom?.loading) dropRom(); return; }
+    fetchRom(L.room.game);
   }
   async function fetchRom(g) {
     if (L.rom && L.rom.gameId === g.id && (L.rom.url || L.rom.loading)) { if (L.rom.url) send({ type: 'rom-ready', gameId: g.id }); return; }
     if (L.rom?.url) URL.revokeObjectURL(L.rom.url);
-    L.rom = { gameId: g.id, progress: 0, loading: true };
+    if (L.rom?.stop) L.rom.stop.abort();
+    const rom = L.rom = { gameId: g.id, progress: 0, loading: true, stop: new AbortController() };
     renderChosen();
     const key = `/jd-cache/rom/${g.id}-${g.size || 0}`;
     const store = self.caches ? await caches.open('jd-games').catch(() => null) : null;   // keeps games on this device (needs https)
@@ -307,12 +328,12 @@
       const hit = store && await store.match(key).catch(() => null);
       if (hit) {
         const b = await hit.blob();
-        if (!L.room.game || L.room.game.id !== g.id) return;
-        L.rom.url = URL.createObjectURL(b); L.rom.loading = false; L.rom.progress = 1; L.rom.cached = true;
+        if (L.rom !== rom || !L.room.game || L.room.game.id !== g.id) return;
+        rom.url = URL.createObjectURL(b); rom.loading = false; rom.progress = 1; rom.cached = true;
         send({ type: 'rom-ready', gameId: g.id });
         return;
       }
-      const r = await fetch(gUrl('rom'));
+      const r = await fetch(gUrl('rom'), { signal: rom.stop.signal });
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Download failed');
       const total = Number(r.headers.get('Content-Length')) || 0;
       const reader = r.body.getReader(); const parts = []; let got = 0, lastDraw = 0;
@@ -320,21 +341,22 @@
         const { done, value } = await reader.read();
         if (done) break;
         parts.push(value); got += value.length;
-        if (total) L.rom.progress = got / total;
+        if (total) rom.progress = got / total;
         if (performance.now() - lastDraw > 250) { lastDraw = performance.now(); renderChosen(); }
       }
-      if (!L.room.game || L.room.game.id !== g.id) return;
+      if (L.rom !== rom || !L.room.game || L.room.game.id !== g.id) return;
       const blob = new Blob(parts);
       if (store && blob.size < 1.5e9) store.put(key, new Response(blob)).catch(() => {});
-      L.rom.url = URL.createObjectURL(blob);
-      L.rom.loading = false; L.rom.progress = 1;
+      rom.url = URL.createObjectURL(blob);
+      rom.loading = false; rom.progress = 1;
       send({ type: 'rom-ready', gameId: g.id });
-    } catch (e) { L.rom.error = e.message; L.rom.loading = false; renderChosen(); }
+    } catch (e) { if (L.rom !== rom) return; rom.error = e.message; rom.loading = false; renderChosen(); }
   }
 
   // ---------- players + host tools ----------
   const slotNames = () => Object.fromEntries((L.room.members || []).filter((p) => p.slot >= 0).map((p) => [p.slot, p.name]));
   const activeSlots = () => (L.room.members || []).filter((p) => p.slot >= 0).map((p) => p.slot).sort();
+  let playersHtml = '';
   function renderPlayers() {
     const ms = L.room.members.slice().sort((a, b) => (a.slot < 0) - (b.slot < 0) || a.slot - b.slot);
     const rows = [];
@@ -347,6 +369,7 @@
     for (const p of watchers) rows.push(playerRow(p));
     const meW = ms.find((x) => x.id === L.me.id);
     if (meW && meW.slot < 0) rows.push(`<label class="switch" style="margin-top:8px"><input type="checkbox" id="wantTurn" ${meW.wantsTurn ? 'checked' : ''}>I want a turn</label>`);
+    const same = rows.join('') + isHost() + [L.room.shareRoms, L.room.srvAvailable, L.room.autoCoin, L.room.turns, L.room.max, !!L.room.lan, L.room.playMode]; if (same === playersHtml) return; playersHtml = same;
     $('#players').innerHTML = rows.join('');
     $$('[data-move]').forEach((sel) => sel.onchange = () => send({ type: 'slot', id: sel.dataset.move, slot: Number(sel.value) }));
     if ($('#wantTurn')) $('#wantTurn').onchange = (e) => send({ type: 'turn-pref', play: e.target.checked });
